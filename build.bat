@@ -46,6 +46,7 @@ if not exist "%OUT%" mkdir "%OUT%"
  /r:"%SWDIR%\SolidWorks.Interop.swpublished.dll" ^
  "%PROJ%\Properties\AssemblyInfo.cs" ^
  "%PROJ%\TubePoint.cs" ^
+ "%PROJ%\SketchRecognizer.cs" ^
  "%PROJ%\TubeBuilder.cs" ^
  "%PROJ%\CopperTubeForm.cs" ^
  "%PROJ%\SwAddin.cs"
