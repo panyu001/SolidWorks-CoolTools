@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>铜管件生成器（SOLIDWORKS Add-in）— 项目大纲与流程图</title>
+<title>Cool Tools（SOLIDWORKS Add-in）— 框架大纲、流程图与扩展指南</title>
 <style>
   :root{
     --bg:#f7f6f3;
@@ -130,7 +130,7 @@
 
 <nav>
   <div class="brand">Project Map</div>
-  <div class="sub">铜管件生成器<br>SOLIDWORKS 2025 Add-in<br>C# / WinForms / .NET 4.8</div>
+  <div class="sub">Cool Tools<br>SOLIDWORKS 2025 Add-in<br>C# / WinForms / .NET 4.8</div>
   <a class="big" href="#overview">0. 一页概述</a>
   <a class="big" href="#map">1. 代码地图</a>
   <a class="small" href="#map-file">文件职责</a>
@@ -146,19 +146,22 @@
   <a class="small" href="#flow-recog">反向识别</a>
   <a class="big" href="#api">4. 关键 API</a>
   <a class="big" href="#issues">5. 混乱点与整理建议</a>
+  <a class="big" href="#extend">6. 扩展指南：加一个功能</a>
 </nav>
 
 <main>
 
-<h1>铜管件生成器 — 项目大纲与流程图</h1>
+<h1>Cool Tools — 框架大纲、流程图与扩展指南</h1>
 <p class="lede">
-  一个 SOLIDWORKS 2025 COM 插件：输入一串点位的相对偏移、统一弯曲半径、外径与壁厚，
-  自动生成「3D 草图路径（直线 + 相切圆弧）→ 扫描实体」，并支持反向识别当前零件、改完再重新生成。
+  一个 SOLIDWORKS 2025 COM 插件外壳：功能区只有一个 <b>Cool Tools</b> 选项卡，按钮由「功能目录」驱动，
+  当前装了一个功能——<b>生成铜管件</b>（点位 + 弯曲半径 + 外径/壁厚 → 3D 草图路径 + 扫描实体，支持反向识别）。
+  后续新功能只要往目录里加一条、再加一个回调方法。
 </p>
 <div class="meta">
   <span class="chip ok">C# / .NET Framework 4.8 / x64</span>
-  <span class="chip">WinForms 单窗体</span>
+  <span class="chip">WinForms</span>
   <span class="chip">ISwAddin + CommandManager</span>
+  <span class="chip">功能插件化（FeatureCatalog）</span>
   <span class="chip warn">无第三方依赖</span>
 </div>
 
@@ -166,9 +169,10 @@
 
 <table>
   <tr><th style="width:120px">维度</th><th>内容</th></tr>
-  <tr><td>做什么</td><td>按点位生成铜管件：3D 草图（直线 + 圆角圆弧）+ 圆形薄壁扫描；生成结果可被反读回界面继续修改。</td></tr>
-  <tr><td>怎么进去</td><td>SOLIDWORKS 功能区「铜管件生成器」选项卡 → 按钮「生成铜管件」→ <code>SwAddin.OnGenerate</code> → 弹出 <code>CopperTubeForm</code>。</td></tr>
-  <tr><td>三层结构</td><td>① 插件壳（<code>SwAddin</code>，COM/UI 接入）② 交互层（<code>CopperTubeForm</code>，表格与参数）③ 领域层（<code>TubeBuilder</code> 建模、<code>SketchRecognizer</code> 反读）。</td></tr>
+  <tr><td>做什么</td><td>一个可扩展的插件外壳 <b>Cool Tools</b>，第一个功能是「生成铜管件」：3D 草图（直线 + 圆角圆弧）+ 圆形薄壁扫描，生成结果可被反读回界面继续修改。</td></tr>
+  <tr><td>怎么进去</td><td>功能区「Cool Tools」选项卡 → 第一个按钮「生成铜管件」→ <code>SwAddin.OnCopperTube()</code> → <code>Dispatch("CopperTube")</code> → <code>CopperTubeFeature.Show</code> → 弹出 <code>CopperTubeForm</code>。</td></tr>
+  <tr><td>三层结构</td><td>① 插件壳（<code>SwAddin</code>：COM 接入、功能区、按 Key 分发）② 功能目录（<code>AddinFeature</code> / <code>FeatureCatalog</code>：一个按钮一条记录）③ 功能实现（<code>Features\CopperTube\</code>：窗体 + 建模 + 反读）。</td></tr>
+  <tr><td>怎么加功能</td><td>写 <code>Features\&lt;功能名&gt;\</code> → 在 <code>FeatureCatalog.All</code> 加一条 → 在 <code>SwAddin</code> 加一个同名 public 回调。数组顺序即按钮顺序。</td></tr>
   <tr><td>数据流</td><td>表格字符串 → <code>List&lt;TubePoint&gt;</code>（mm，相对上一点）→ 绝对坐标（m）→ 切线/切点/圆心 → SketchSegment → Sweep → 回写自定义属性 <code>CT_Points / CT_Radius / CT_OuterDia / CT_Wall</code>。</td></tr>
   <tr><td>失败策略</td><td>几何先做纯数学预检（不碰 SOLIDWORKS）；扫描先试「圆形轮廓 + 薄壁」，失败回退「双圆轮廓扫描」；日志一律写 <code>%TEMP%\CopperTubeAddIn_*.log</code>。</td></tr>
   <tr><td>一句话现状</td><td>功能闭环，但几何计算在 <code>ValidateGeometry</code> 与 <code>BuildCore</code> 里各写了一遍、两套扫描方案的注释与调用顺序相反、<code>build.bat</code> 漏编 <code>SketchRecognizer.cs</code> —— 这就是「乱」的三个主要来源。</td></tr>
@@ -178,34 +182,46 @@
 
 <div class="tree">
 solidworks-plugin/<br>
-├─ <b>CopperTubeAddIn.sln</b> <i>— 解决方案（ToolsVersion 15，x64）</i><br>
-├─ <b>build.bat</b> <i>— 直接调 Roslyn csc 编译，不依赖 .NET SDK</i><br>
+├─ <b>CoolTools.sln</b> <i>— 解决方案（ToolsVersion 15，x64）</i><br>
+├─ <b>build.bat</b> <i>— 调 Roslyn csc 编译，自动递归收集所有 .cs（排除 bin/ obj/）</i><br>
 ├─ <b>register.bat</b> <i>— regasm /codebase 注册、复制 Interop DLL、写/删注册表</i><br>
-├─ <b>README.md</b> <i>— 编译 / 注册 / 使用说明</i><br>
-└─ CopperTubeAddIn/<br>
-&nbsp;&nbsp;&nbsp;├─ <b>SwAddin.cs</b> <i>— ISwAddin 入口、命令组、COM 注册表写入（唯一 GUID）</i><br>
-&nbsp;&nbsp;&nbsp;├─ <b>CopperTubeForm.cs</b> <i>— 主窗体：点位表格 / 参数 / 日志 / 识别 / 生成</i><br>
-&nbsp;&nbsp;&nbsp;├─ <b>SketchRecognizer.cs</b> <i>— 反读：自定义属性优先，否则从 3D 草图几何反推点位</i><br>
-&nbsp;&nbsp;&nbsp;├─ <b>TubeBuilder.cs</b> <i>— 建模核心：预检 + 3D 草图 + 扫描（含两套方案）</i><br>
-&nbsp;&nbsp;&nbsp;├─ <b>TubePoint.cs</b> <i>— 点位值对象（mm，相对上一点）</i><br>
-&nbsp;&nbsp;&nbsp;├─ Properties/<b>AssemblyInfo.cs</b> <i>— 程序集元数据</i><br>
-&nbsp;&nbsp;&nbsp;└─ <b>CopperTubeAddIn.csproj</b> <i>— 工程文件，SWInteropPath 指向 SOLIDWORKS 安装目录</i><br>
+├─ <b>README.md</b> <i>— 编译 / 注册 / 使用 / 新增功能说明</i><br>
+├─ docs/ <i>— 本文档</i><br>
+└─ CoolTools/<br>
+&nbsp;&nbsp;&nbsp;├─ <b>SwAddin.cs</b> <i>— 插件壳：ISwAddin、功能区、按 Key 分发、COM 注册表</i><br>
+&nbsp;&nbsp;&nbsp;├─ <b>AddinFeature.cs</b> <i>— 功能目录：AddinFeature 定义 + FeatureCatalog.All（按钮清单）</i><br>
+&nbsp;&nbsp;&nbsp;├─ Properties/<b>AssemblyInfo.cs</b> <i>— 程序集元数据（CoolTools, 0.2.0.0）</i><br>
+&nbsp;&nbsp;&nbsp;├─ <b>CoolTools.csproj</b> <i>— 工程文件，SWInteropPath 指向 SOLIDWORKS 安装目录</i><br>
+&nbsp;&nbsp;&nbsp;└─ Features/CopperTube/ <i>— 功能：生成铜管件</i><br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;├─ <b>CopperTubeFeature.cs</b> <i>— 功能入口 Show(app) / CloseForm()，窗体生命周期</i><br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;├─ <b>CopperTubeForm.cs</b> <i>— 主窗体：点位表格 / 参数 / 日志 / 识别 / 生成</i><br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;├─ <b>SketchRecognizer.cs</b> <i>— 反读：自定义属性优先，否则从 3D 草图几何反推点位</i><br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;├─ <b>TubeBuilder.cs</b> <i>— 建模核心：预检 + 3D 草图 + 扫描（含两套方案）</i><br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;└─ <b>TubePoint.cs</b> <i>— 点位值对象（mm，相对上一点）</i><br>
+</div>
+
+<div class="callout ok">
+功能区的形态：<code>Cool Tools</code>（选项卡）→ <code>[生成铜管件]</code>（第一个按钮）。
+再加功能时，新按钮自动排在后面，选项卡名称不变。
 </div>
 
 <h3 id="map-file">文件职责与依赖方向</h3>
 
 <table>
   <tr><th style="width:150px">文件</th><th style="width:150px">层</th><th>职责 / 依赖</th></tr>
-  <tr><td><code>SwAddin.cs</code></td><td>插件壳</td><td><code>ConnectToSW</code>（转换 <code>ISldWorks</code> → <code>SetAddinCallbackInfo2</code> → 建命令组 → 建功能区选项卡）、<code>DisconnectFromSW</code>（关窗体、<code>RemoveCommandGroup2</code>、释放引用并 GC）、<code>OnGenerate</code>/<code>OnGenerateEnable</code> 按名称回调。<b>依赖</b>：sldworks、swconst、swpublished、<code>CopperTubeForm</code>。</td></tr>
-  <tr><td><code>CopperTubeForm.cs</code></td><td>交互层</td><td>代码建 UI（TableLayoutPanel 五段：提示 / 表格 / 按钮行 / 参数 / 日志）。负责：表格 ↔ <code>TubePoint</code> 互转、输入校验、写日志、调 <code>TubeBuilder.ValidateGeometry</code> 做实时预检、调 <code>TubeBuilder.Build</code> 生成、调 <code>SketchRecognizer</code> 识别。<b>不直接碰</b>几何公式。</td></tr>
+  <tr><td><code>SwAddin.cs</code></td><td>插件壳</td><td><code>ConnectToSW</code>（转换 <code>ISldWorks</code> → <code>SetAddinCallbackInfo2</code> → 建命令组 → 建功能区选项卡）、<code>DisconnectFromSW</code>（跑每个功能的 Cleanup、<code>RemoveCommandGroup2</code>、释放引用并 GC）、<code>Dispatch(key)</code> 统一分发、一组 <code>On&lt;功能&gt;</code>/<code>On&lt;功能&gt;Enable</code> public 回调。<b>不认识任何具体功能</b>，只认 <code>FeatureCatalog</code>。</td></tr>
+  <tr><td><code>AddinFeature.cs</code></td><td>功能目录</td><td><code>AddinFeature</code>：Key / Title / Tooltip / Description / Callback / EnableCallback / Run / Cleanup；<code>FeatureCatalog.All</code>：按钮清单，<b>数组顺序 = 按钮顺序</b>，当前只有 <code>CopperTube</code> 一条。</td></tr>
+  <tr><td><code>CopperTubeFeature.cs</code></td><td>功能入口</td><td><code>Show(ISldWorks)</code> 新建并前置窗体（每次重置默认值）、<code>CloseForm()</code> 关闭释放；窗体实例由这里持有，插件壳不再直接持有 UI。</td></tr>
+  <tr><td><code>CopperTubeForm.cs</code></td><td>功能 UI</td><td>代码建 UI（TableLayoutPanel 五段：提示 / 表格 / 按钮行 / 参数 / 日志）。负责：表格 ↔ <code>TubePoint</code> 互转、输入校验、写日志、调 <code>TubeBuilder.ValidateGeometry</code> 做实时预检、调 <code>TubeBuilder.Build</code> 生成、调 <code>SketchRecognizer</code> 识别。<b>不直接碰</b>几何公式。</td></tr>
   <tr><td><code>TubeBuilder.cs</code></td><td>领域层</td><td>纯几何 + SOLIDWORKS 建模。对外只有 2 个静态/实例方法：<code>ValidateGeometry</code>、<code>Build</code>。内部：<code>BuildCore</code>（主流程）、<code>TrySweepThin</code>（方案 A）、<code>TrySweepWithTwoCircles</code>（方案 B）、<code>CreateNormalPlane</code>（基准面）、<code>V3</code> 向量工具。</td></tr>
   <tr><td><code>SketchRecognizer.cs</code></td><td>领域层</td><td>只读侦察。<code>Recognize</code> → <code>TryReadCustomProperties</code>（命中即返回）→ <code>Find3DSketch</code> → <code>ReadSegments</code> → <code>OrderChain</code>（首尾相接排序）→ <code>RestoreVertices</code>（相邻直线求交得拐点）→ 读第一段圆弧半径 → <code>ReadSweepParameters</code> 反读外径/壁厚。</td></tr>
   <tr><td><code>TubePoint.cs</code></td><td>模型</td><td>X/Y/Z（mm）。约定：<b>第 1 点必须是原点</b>，其后每点相对上一点。</td></tr>
 </table>
 
 <div class="callout ok">
-依赖方向是单向的：<code>SwAddin → CopperTubeForm → TubeBuilder / SketchRecognizer → TubePoint</code>。
-<code>TubeBuilder</code> 与 <code>SketchRecognizer</code> 之间没有依赖，只通过零件里的自定义属性（<code>CT_*</code>）和 3D 草图间接协作。
+依赖方向是单向的：<code>SwAddin → FeatureCatalog → CopperTubeFeature → CopperTubeForm → TubeBuilder / SketchRecognizer → TubePoint</code>。
+插件壳只依赖功能目录，不认识任何具体功能；<code>TubeBuilder</code> 与 <code>SketchRecognizer</code> 之间也没有依赖，
+只通过零件里的自定义属性（<code>CT_*</code>）和 3D 草图间接协作。删除或新增一个功能，插件壳都不用改逻辑。
 </div>
 
 <h3 id="map-model">数据结构</h3>
@@ -219,7 +235,7 @@ solidworks-plugin/<br>
   <tr><td>零件自定义属性</td><td>SOLIDWORKS 文档内</td><td><code>CT_Points</code>（<code>x,y,z;x,y,z;…</code>，InvariantCulture）、<code>CT_Radius</code>、<code>CT_OuterDia</code>、<code>CT_Wall</code>。既是生成留痕，也是识别时的一等数据源。</td></tr>
 </table>
 
-<h2 id="algo">2. 核心算法</h2>
+<h2 id="algo">2. 核心算法（功能：生成铜管件）</h2>
 
 <h3 id="algo-corner">圆角几何：从折线到切线+圆弧</h3>
 
@@ -262,24 +278,32 @@ solidworks-plugin/<br>
     <div class="arrow"></div>
     <div class="node api">ISwAddin.ConnectToSW(ThisSW, Cookie)</div>
     <div class="arrow"></div>
-    <div class="node">ThisSW → ISldWorks 转换<small>失败：弹窗 + 写 %TEMP%\CopperTubeAddIn_load.log，返回 false</small></div>
+    <div class="node">ThisSW → ISldWorks 转换<small>失败：弹窗 + 写 %TEMP%\CoolTools_load.log，返回 false</small></div>
     <div class="arrow"></div>
     <div class="node api">SetAddinCallbackInfo2(0, this, addinId)<small>要求对象可转 IDispatch → 因此类上必须 ClassInterface(AutoDispatch)</small></div>
     <div class="arrow"></div>
-    <div class="node">CreateCommandGroup()<small>GetCommandManager → CreateCommandGroup2(21315)<br>AddCommandItem2(“OnGenerate”,“OnGenerateEnable”)<br>HasToolbar/HasMenu/Activate</small></div>
+    <div class="node">CreateCommandGroup()<small>GetCommandManager → CreateCommandGroup2(21315, "Cool Tools")</small></div>
     <div class="arrow"></div>
-    <div class="node">为 Part / Assembly / Drawing 各建功能区选项卡<small>GetCommandTab 不存在则 AddCommandTab + CommandTabBox.AddCommands</small></div>
+    <div class="node key">遍历 FeatureCatalog.All，逐个 AddCommandItem2<small>Title / Tooltip / Callback / EnableCallback / UserId = 数组下标<br>数组顺序决定按钮顺序 → 第一条即「生成铜管件」</small></div>
     <div class="arrow"></div>
-    <div class="node end">功能区出现「生成铜管件」按钮</div>
+    <div class="node">HasToolbar / HasMenu / Activate</div>
+    <div class="arrow"></div>
+    <div class="node">为 Part / Assembly / Drawing 各建功能区选项卡<small>GetCommandTab 不存在则 AddCommandTab；CommandTabBox.AddCommands(所有按钮 id, TextBelow)</small></div>
+    <div class="arrow"></div>
+    <div class="node end">功能区出现「Cool Tools」选项卡 + 「生成铜管件」按钮</div>
   </div>
-  <div class="cap">卸载路径：SOLIDWORKS 退出 → DisconnectFromSW（关窗体、RemoveCommandGroup2、置空引用、GC）；regasm /unregister → 删注册表。</div>
+  <div class="cap">卸载路径：SOLIDWORKS 退出 → DisconnectFromSW（逐个跑 feature.Cleanup、RemoveCommandGroup2、置空引用、GC）；regasm /unregister → 删注册表。GUID 沿用旧值，改名后重新注册会覆盖旧注册项。</div>
 </div>
 
 <h3 id="flow-open">3.2 点按钮后：窗体初始化与文档上下文判断</h3>
 
 <div class="chart">
   <div class="flow">
-    <div class="node start">OnGenerate()<small>每次点击都新建窗体，点位与参数回默认值</small></div>
+    <div class="node start">点击「生成铜管件」<small>SOLIDWORKS 按名称回调 SwAddin.OnCopperTube()</small></div>
+    <div class="arrow"></div>
+    <div class="node key">Dispatch("CopperTube")<small>在 FeatureCatalog.All 里按 Key 找到条目 → 执行 Run(_swApp)；异常统一弹窗 + 写日志</small></div>
+    <div class="arrow"></div>
+    <div class="node">CopperTubeFeature.Show(app)<small>先 CloseForm() 再新建，保证点位与参数回默认值</small></div>
     <div class="arrow"></div>
     <div class="node">new CopperTubeForm(swApp) → InitializeUi / ResetPoints</div>
     <div class="arrow"></div>
@@ -471,10 +495,10 @@ solidworks-plugin/<br>
 <table>
   <tr><th style="width:70px">优先级</th><th style="width:240px">问题</th><th>位置 / 说明</th><th style="width:260px">建议</th></tr>
   <tr>
-    <td><span class="badge p0">P0</span></td>
+    <td><span class="badge p2">已修</span></td>
     <td><code>build.bat</code> 漏编 <code>SketchRecognizer.cs</code></td>
-    <td>编译列表只有 AssemblyInfo / TubePoint / TubeBuilder / CopperTubeForm / SwAddin，而 Form 里引用了 <code>SketchRecognizer</code>，用脚本编译必然 CS0246。</td>
-    <td>补一行 <code>"%PROJ%\SketchRecognizer.cs"</code>；或改成 <code>msbuild CopperTubeAddIn.sln</code> 走 csproj，避免两处清单不同步。</td>
+    <td>原编译清单手写 5 个文件，Form 引用的 <code>SketchRecognizer</code> 不在清单里 → CS0246。</td>
+    <td>已改为「自动递归收集 <code>CoolTools\</code> 下所有 .cs（排除 bin/ obj/）」，新加文件不用再改脚本。</td>
   </tr>
   <tr>
     <td><span class="badge p0">P0</span></td>
@@ -492,7 +516,7 @@ solidworks-plugin/<br>
     <td><span class="badge p1">P1</span></td>
     <td>日志写文件逻辑重复三处</td>
     <td><code>SwAddin.Log</code>、<code>Recognize</code> 尾部、<code>Build</code> 尾部各自 <code>File append + try/catch</code>，文件名与格式还不统一（一个先写时间戳，两个后写）。</td>
-    <td>统一 <code>AddinLog.Write(string tag, string text)</code>，全部走 <code>%TEMP%\CopperTubeAddIn.log</code> 或分 tag 归档。</td>
+    <td>统一 <code>AddinLog.Write(string tag, string text)</code>，全部走 <code>%TEMP%\CoolTools.log</code> 或分 tag 归档。</td>
   </tr>
   <tr>
     <td><span class="badge p1">P1</span></td>
@@ -526,26 +550,88 @@ solidworks-plugin/<br>
   </tr>
 </table>
 
-<div class="callout">
-<b>建议的目录形态（整理后）</b>
-<pre><code>src/CopperTubeAddIn/
-  App/SwAddin.cs              插件壳（COM + 命令组）
-  UI/CopperTubeForm.cs        仅界面与事件
-  UI/PointGridAdapter.cs      表格 ↔ TubePoint
-  Core/PathSolver.cs          几何求解（预检 + 切点/圆心）
-  Core/TubeBuilder.cs         草图与扫描
-  Core/SweepStrategies.cs     方案 A / B
-  Core/SketchRecognizer.cs    反向识别
-  Model/TubePoint.cs
-  Common/Vec3.cs  Common/AddinLog.cs  Common/SwDocumentClassifier.cs
-scripts/build.bat  scripts/register.bat
-docs/大纲与流程图.html</code></pre>
+<div class="callout ok">
+<b>已落地的结构（本次改版）</b>
+<pre><code>CoolTools/
+  SwAddin.cs                  插件壳（COM + 功能区 + Dispatch）
+  AddinFeature.cs             功能目录（FeatureCatalog.All 决定按钮）
+  Features/CopperTube/        功能 1：生成铜管件
+    CopperTubeFeature.cs      入口 + 窗体生命周期
+    CopperTubeForm.cs         界面与事件
+    TubeBuilder.cs            草图与扫描
+    SketchRecognizer.cs       反向识别
+    TubePoint.cs              点位模型</code></pre>
+下一步若继续整理，可把几何求解抽成 <code>Core/PathSolver.cs</code>、向量抽成 <code>Common/Vec3.cs</code>，
+功能目录里再加功能只需新增 <code>Features\&lt;功能名&gt;\</code> 目录。
 </div>
 
+<h2 id="extend">6. 扩展指南：加一个功能</h2>
+
+<p>插件壳完全不认识具体功能，所有按钮都由 <code>FeatureCatalog.All</code> 生成。新增一个功能 = 改 2 个文件 + 加 1 个目录，不需要动 <code>SwAddin</code> 里的建按钮逻辑。</p>
+
+<div class="chart">
+  <div class="flow">
+    <div class="node start">想加一个新功能</div>
+    <div class="arrow"></div>
+    <div class="node key">① 建目录 <code>CoolTools\Features\&lt;功能名&gt;\</code><small>写实现，暴露 <code>public static void Show(ISldWorks app)</code>；需要清理就再暴露 <code>Close()</code></small></div>
+    <div class="arrow"></div>
+    <div class="node key">② 登记到 <code>FeatureCatalog.All</code><small>Key / Title / Tooltip / Description / Callback / EnableCallback / Run / Cleanup</small></div>
+    <div class="arrow"></div>
+    <div class="node key">③ 在 <code>SwAddin</code> 加同名 public 回调<small><code>OnMyFeatureEnable()</code> 返回 bool；<code>OnMyFeature()</code> 调 <code>Dispatch("MyFeature")</code></small></div>
+    <div class="arrow"></div>
+    <div class="node">build.bat → register.bat → 重启 SOLIDWORKS</div>
+    <div class="arrow"></div>
+    <div class="node end">功能区「Cool Tools」下多一个按钮（排在数组顺序的位置）</div>
+  </div>
+  <div class="cap">回调方法名是 SOLIDWORKS 按名称调用的契约，必须与 AddinFeature.Callback / EnableCallback 完全一致；不一致时按钮点了没反应（日志里会留下“未找到功能”或根本不触发）。</div>
+</div>
+
+<h3>① 实现</h3>
+<pre><code>// CoolTools/Features/MyFeature/MyFeatureFeature.cs
+namespace CoolTools.Features.MyFeature
+{
+    public static class MyFeatureFeature
+    {
+        public static void Show(ISldWorks app) { /* 开窗体 / 执行动作 */ }
+        public static void Close() { /* 释放窗体等资源，可不写 */ }
+    }
+}</code></pre>
+
+<h3>② 登记</h3>
+<pre><code>new AddinFeature
+{
+    Key            = "MyFeature",
+    Title          = "我的功能",          // 功能区按钮文字
+    Tooltip        = "我的功能",
+    Description    = "按钮提示正文",
+    Callback       = "OnMyFeature",       // = SwAddin 上的 public 方法名
+    EnableCallback = "OnMyFeatureEnable",
+    Run            = app =&gt; Features.MyFeature.MyFeatureFeature.Show(app),
+    Cleanup        = Features.MyFeature.MyFeatureFeature.Close
+}</code></pre>
+
+<h3>③ 接回调</h3>
+<pre><code>public bool OnMyFeatureEnable() { return _swApp != null; }
+public void OnMyFeature()       { Dispatch("MyFeature"); }</code></pre>
+
+<div class="callout">
+把新条目放在 <code>FeatureCatalog.All</code> 数组的<b>第一位</b>，它就会成为功能区的第一个按钮；
+放在后面则排在「生成铜管件」之后。按钮顺序完全由数组顺序决定，不需要改 <code>SwAddin</code>。
+</div>
+
+<h3>扩展时的注意事项</h3>
+<table>
+  <tr><th style="width:210px">事项</th><th>说明</th></tr>
+  <tr><td>命名空间</td><td>功能实现放在 <code>CoolTools.Features.&lt;功能名&gt;</code>，避免与插件壳互相污染。</td></tr>
+  <tr><td>不要改 GUID</td><td><code>SwAddin.ClassId</code> 是 COM 注册标识，改了要重新在 SOLIDWORKS 里勾选插件。改名（如本次 CopperTubeAddIn → CoolTools）故意沿用同一 GUID，注册会覆盖旧项。</td></tr>
+  <tr><td>不要改 CommandGroupId</td><td>同一个值才能保证重新注册时替换掉旧命令组，避免功能区出现两个同名选项卡。</td></tr>
+  <tr><td>编译清单</td><td><code>build.bat</code> 会自动收集所有 .cs；用 Visual Studio 编译时，新文件要出现在 csproj 的 <code>&lt;Compile Include&gt;</code> 里。</td></tr>
+  <tr><td>线程</td><td>回调在 SOLIDWORKS 主线程上执行，耗时操作不要阻塞太久；重活可放后台，但 SOLIDWORKS API 调用必须回主线程。</td></tr>
+</table>
+
 <footer>
-本文档由源码通读生成，覆盖 <code>SwAddin.cs</code> / <code>CopperTubeForm.cs</code> / <code>TubeBuilder.cs</code> /
-<code>SketchRecognizer.cs</code> / <code>TubePoint.cs</code> / <code>build.bat</code> / <code>register.bat</code> / <code>*.csproj</code>。
-行号与符号名以当前提交为准。
+本文档由源码通读生成，覆盖 <code>SwAddin.cs</code> / <code>AddinFeature.cs</code> / <code>Features/CopperTube/*.cs</code> /
+<code>build.bat</code> / <code>register.bat</code> / <code>*.csproj</code>。行号与符号名以当前提交为准。
 </footer>
 
 </main>

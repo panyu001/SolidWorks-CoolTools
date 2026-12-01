@@ -16,7 +16,7 @@ echo Usage: register.bat [register/unregister] [Debug/Release]
 pause
 exit /b 1
 
-:run
+::run
 net session >nul 2>&1
 if errorlevel 1 (
     echo [ERROR] Please right-click this file and choose "Run as administrator".
@@ -27,10 +27,10 @@ if errorlevel 1 (
 set "CONFIG=%~2"
 if "%CONFIG%"=="" set "CONFIG=Debug"
 
-set "OUT=%~dp0CopperTubeAddIn\bin\%CONFIG%"
-set "DLL=%OUT%\CopperTubeAddIn.dll"
+set "OUT=%~dp0CoolTools\bin\%CONFIG%"
+set "DLL=%OUT%\CoolTools.dll"
 set "REGASM=%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\RegAsm.exe"
-set "SWDIR=D:\Program Files\SOLIDWORKS Corp\SOLIDWORKS"
+if not defined SWDIR set "SWDIR=D:\Program Files\SOLIDWORKS Corp\SOLIDWORKS"
 
 if not exist "%REGASM%" (
     echo [ERROR] 64-bit RegAsm not found: %REGASM%
@@ -55,6 +55,9 @@ if /i "%MODE%"=="register" (
     copy /y "%SWDIR%\SolidWorks.Interop.sldworks.dll" "%OUT%\" >nul
     copy /y "%SWDIR%\SolidWorks.Interop.swconst.dll" "%OUT%\" >nul
     copy /y "%SWDIR%\SolidWorks.Interop.swpublished.dll" "%OUT%\" >nul
+
+    rem 从旧工程名升级时，旧 DLL 注册项指向的路径已不存在；CLSID 沿用同一个 GUID，
+    rem 下面这次 regasm 会直接覆盖，不需要先手动卸载。
 )
 
 if /i "%MODE%"=="unregister" (
@@ -64,7 +67,7 @@ if /i "%MODE%"=="unregister" (
 ) else (
     "%REGASM%" /codebase "%DLL%"
     echo.
-    echo Registered. Start SOLIDWORKS 2025, Tools - Add-Ins, enable the add-in.
+    echo Registered. Start SOLIDWORKS 2025, Tools - Add-Ins, enable "Cool Tools".
 )
 
 echo.

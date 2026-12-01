@@ -5,7 +5,7 @@ using System.Text;
 using SolidWorks.Interop.sldworks;
 using SolidWorks.Interop.swconst;
 
-namespace CopperTubeAddIn
+namespace CoolTools.Features.CopperTube
 {
     public sealed class RecognizedTube
     {

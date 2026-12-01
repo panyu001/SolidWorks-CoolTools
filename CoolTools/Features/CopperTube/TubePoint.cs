@@ -1,4 +1,4 @@
-﻿namespace CopperTubeAddIn
+﻿namespace CoolTools.Features.CopperTube
 {
     /// <summary>
     /// 一个点位。单位 mm。第 1 点固定为原点，其余点为相对于上一点的偏移量。

@@ -8,31 +8,33 @@ using SolidWorks.Interop.sldworks;
 using SolidWorks.Interop.swconst;
 using SolidWorks.Interop.swpublished;
 
-namespace CopperTubeAddIn
+namespace CoolTools
 {
     /// <summary>
     /// SOLIDWORKS 插件入口。COM 可见，regasm 注册后由 SOLIDWORKS 通过 ISwAddin 加载。
+    /// 功能区只有一个「Cool Tools」选项卡，按钮由 <see cref="FeatureCatalog"/> 决定，
+    /// 新增功能只需要往目录里加一条 + 加一个同名 public 回调方法。
     /// </summary>
     [Guid(ClassId)]
     [ComVisible(true)]
-    [ProgId("CopperTubeAddIn.SwAddin")]
-    // SetAddinCallbackInfo2 要求回调对象能转为 IDispatch（按方法名回调 OnGenerate）。
+    [ProgId("CoolTools.SwAddin")]
+    // SetAddinCallbackInfo2 要求回调对象能转为 IDispatch（按方法名回调 OnXxx）。
     // 实测 ClassInterface(None) 即使加 ComDefaultInterface 也拿不到 IDispatch，必须用 AutoDispatch。
     [ClassInterface(ClassInterfaceType.AutoDispatch)]
     public class SwAddin : ISwAddin
     {
-        // 插件唯一 GUID：固定不要改，改了需要在 SOLIDWORKS 里重新勾选插件
+        // 插件唯一 GUID：固定不要改。改名 Cool Tools 时故意沿用旧 GUID，
+        // 这样重新注册会直接覆盖旧的注册项，不需要先手动卸载。
         public const string ClassId = "2C9B7E14-5A3D-4F86-9C21-7D4E8B1A6F30";
 
-        private const string AddinTitle = "铜管件生成器";
-        private const string AddinDescription = "按点位 + 圆角半径 + 外径/壁厚生成铜管件";
+        private const string AddinTitle = "Cool Tools";
+        private const string AddinDescription = "SOLIDWORKS 功能扩展集合";
         private const int CommandGroupId = 21315;
 
         private ISldWorks _swApp;
         private int _addinId;
         private ICommandManager _cmdMgr;
         private ICommandGroup _cmdGroup;
-        private CopperTubeForm _form;
 
         #region ISwAddin
 
@@ -55,23 +57,23 @@ namespace CopperTubeAddIn
                 Log("步骤2: SetAddinCallbackInfo2=" + cb);
 
                 CreateCommandGroup();
-                Log("步骤3: 命令组创建成功");
+                Log("步骤3: 命令组创建成功，功能数=" + FeatureCatalog.All.Length);
                 return true;
             }
             catch (Exception ex)
             {
                 Log("加载失败: " + ex);
-                MessageBox.Show("铜管件生成器加载失败：" + ex.Message, AddinTitle,
+                MessageBox.Show(AddinTitle + " 加载失败：" + ex.Message, AddinTitle,
                     MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return false;
             }
         }
 
-        private static void Log(string message)
+        internal static void Log(string message)
         {
             try
             {
-                string path = Path.Combine(Path.GetTempPath(), "CopperTubeAddIn_load.log");
+                string path = Path.Combine(Path.GetTempPath(), "CoolTools_load.log");
                 using (var writer = new StreamWriter(path, true, Encoding.UTF8))
                 {
                     writer.WriteLine(DateTime.Now.ToString("HH:mm:ss") + " " + message);
@@ -87,11 +89,11 @@ namespace CopperTubeAddIn
         {
             try
             {
-                if (_form != null)
+                foreach (AddinFeature feature in FeatureCatalog.All)
                 {
-                    _form.Close();
-                    _form.Dispose();
-                    _form = null;
+                    if (feature.Cleanup == null) continue;
+                    try { feature.Cleanup(); }
+                    catch { }
                 }
 
                 if (_cmdMgr != null)
@@ -124,13 +126,22 @@ namespace CopperTubeAddIn
             Log("步骤3a: GetCommandManager ok=" + (_cmdMgr != null));
 
             _cmdGroup = _cmdMgr.CreateCommandGroup2(CommandGroupId, AddinTitle, AddinDescription,
-                "输入点位与管路参数，一键生成铜管件", -1, true, ref errors);
+                "SOLIDWORKS 功能扩展集合", -1, true, ref errors);
             Log("步骤3b: CreateCommandGroup2 ok=" + (_cmdGroup != null) + ", errors=" + errors);
 
-            int itemId = _cmdGroup.AddCommandItem2("生成铜管件", -1, "生成铜管件", "按点位生成铜管件", 0,
-                "OnGenerate", "OnGenerateEnable", 0,
-                (int)swCommandItemType_e.swMenuItem | (int)swCommandItemType_e.swToolbarItem);
-            Log("步骤3c: AddCommandItem2 itemId=" + itemId);
+            AddinFeature[] features = FeatureCatalog.All;
+            int[] cmdIds = new int[features.Length];
+            int flags = (int)swCommandItemType_e.swMenuItem | (int)swCommandItemType_e.swToolbarItem;
+
+            for (int i = 0; i < features.Length; i++)
+            {
+                AddinFeature f = features[i];
+                // Position 传 -1 时按调用顺序排列，数组顺序即按钮顺序
+                cmdIds[i] = _cmdGroup.AddCommandItem2(f.Title, -1, f.Tooltip, f.Description, 0,
+                    f.Callback, f.EnableCallback, i, flags);
+                Log("步骤3c: AddCommandItem2[" + i + "] " + f.Title + " -> " + f.Callback +
+                    ", itemId=" + cmdIds[i]);
+            }
 
             _cmdGroup.HasToolbar = true;
             _cmdGroup.HasMenu = true;
@@ -139,8 +150,12 @@ namespace CopperTubeAddIn
 
             // 旧式菜单/工具栏在 SOLIDWORKS 2025 默认功能区里不显示，
             // 必须显式创建 CommandManager 选项卡和按钮。
-            int[] cmdIds = new int[] { _cmdGroup.CommandID[0] };
-            int[] textStyles = new int[] { (int)swCommandTabButtonTextDisplay_e.swCommandTabButton_TextBelow };
+            int[] textStyles = new int[cmdIds.Length];
+            for (int i = 0; i < textStyles.Length; i++)
+            {
+                textStyles[i] = (int)swCommandTabButtonTextDisplay_e.swCommandTabButton_TextBelow;
+            }
+
             int[] docTypes = new int[]
             {
                 (int)swDocumentTypes_e.swDocPART,
@@ -163,36 +178,41 @@ namespace CopperTubeAddIn
             Log("步骤3e: CommandManager 选项卡已创建");
         }
 
-        /// <summary>菜单/工具栏按钮的启用状态回调（由 SOLIDWORKS 按名称调用）。</summary>
-        public bool OnGenerateEnable()
+        /// <summary>按功能 Key 分发。所有 public 回调最终都汇到这里。</summary>
+        private void Dispatch(string key)
+        {
+            foreach (AddinFeature feature in FeatureCatalog.All)
+            {
+                if (!string.Equals(feature.Key, key, StringComparison.Ordinal)) continue;
+                try
+                {
+                    feature.Run(_swApp);
+                }
+                catch (Exception ex)
+                {
+                    Log("功能 " + key + " 执行失败: " + ex);
+                    MessageBox.Show("打开「" + feature.Title + "」失败：" + ex.Message, AddinTitle,
+                        MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+                return;
+            }
+
+            Log("未找到功能: " + key);
+        }
+
+        #region 功能回调（方法名必须与 FeatureCatalog 里的 Callback / EnableCallback 一致）
+
+        public bool OnCopperTubeEnable()
         {
             return _swApp != null;
         }
 
-        /// <summary>菜单/工具栏按钮的点击回调（由 SOLIDWORKS 按名称调用）。</summary>
-        public void OnGenerate()
+        public void OnCopperTube()
         {
-            try
-            {
-                // 每次打开都新建窗体，点位与参数恢复默认值，不保留上次填写内容
-                if (_form != null)
-                {
-                    _form.Close();
-                    _form.Dispose();
-                    _form = null;
-                }
-
-                _form = new CopperTubeForm(_swApp);
-                _form.Show();
-                _form.BringToFront();
-                _form.Activate();
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show("打开界面失败：" + ex.Message, AddinTitle,
-                    MessageBoxButtons.OK, MessageBoxIcon.Error);
-            }
+            Dispatch("CopperTube");
         }
+
+        #endregion
 
         #endregion
 

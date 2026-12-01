@@ -5,7 +5,7 @@ using System.Globalization;
 using System.Windows.Forms;
 using SolidWorks.Interop.sldworks;
 
-namespace CopperTubeAddIn
+namespace CoolTools.Features.CopperTube
 {
     internal sealed class CopperTubeForm : Form
     {
@@ -32,7 +32,7 @@ namespace CopperTubeAddIn
 
         private void InitializeUi()
         {
-            Text = "铜管件生成器 - SOLIDWORKS 2025";
+            Text = "Cool Tools - 生成铜管件";
             Width = 640;
             Height = 720;
             StartPosition = FormStartPosition.CenterScreen;
