@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>铜管件生成器（SOLIDWORKS Add-in）— 项目大纲与流程图</title>
+<style>
+  :root{
+    --bg:#f7f6f3;
+    --panel:#ffffff;
+    --ink:#1c1e21;
+    --ink-2:#4a4f57;
+    --ink-3:#7a808a;
+    --line:#e3e0d8;
+    --accent:#b8472d;
+    --accent-soft:#f6ebe7;
+    --accent-2:#2f6f63;
+    --accent-2-soft:#e8f1ef;
+    --warn:#8a5a12;
+    --warn-soft:#fdf4e3;
+    --radius:10px;
+    --shadow:0 1px 2px rgba(20,20,20,.04), 0 8px 24px rgba(20,20,20,.05);
+    --mono: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+    --sans: "PingFang SC","Hiragino Sans GB","Microsoft YaHei","Source Han Sans SC",-apple-system,"Segoe UI",sans-serif;
+  }
+  *{box-sizing:border-box;}
+  html{scroll-behavior:smooth;}
+  body{
+    margin:0;background:var(--bg);color:var(--ink);
+    font-family:var(--sans);font-size:15.5px;line-height:1.78;
+    -webkit-font-smoothing:antialiased;
+  }
+  .layout{display:flex;max-width:1360px;margin:0 auto;align-items:flex-start;gap:0;}
+
+  /* ---------- 侧栏 ---------- */
+  nav{
+    position:sticky;top:0;align-self:flex-start;
+    width:260px;flex:0 0 260px;height:100vh;overflow:auto;
+    padding:34px 18px 40px 26px;border-right:1px solid var(--line);
+  }
+  nav .brand{font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);font-weight:700;margin-bottom:6px;}
+  nav .sub{font-size:12.5px;color:var(--ink-3);margin-bottom:20px;line-height:1.6;}
+  nav a{display:block;color:var(--ink-2);text-decoration:none;font-size:13.5px;padding:5px 8px;border-radius:6px;}
+  nav a:hover{background:var(--accent-soft);color:var(--accent);}
+  nav a.big{font-weight:600;color:var(--ink);margin-top:10px;}
+  nav a.small{padding-left:20px;font-size:12.8px;color:var(--ink-3);}
+
+  main{flex:1;min-width:0;padding:44px 46px 90px;max-width:960px;}
+  h1{font-size:30px;line-height:1.3;margin:0 0 12px;letter-spacing:-.01em;}
+  .lede{font-size:16.5px;color:var(--ink-2);margin:0 0 18px;}
+  .meta{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:30px;}
+  .chip{font-size:12.5px;padding:3px 10px;border-radius:999px;background:#fff;border:1px solid var(--line);color:var(--ink-2);}
+  .chip.ok{background:var(--accent-2-soft);border-color:#cfe2dd;color:var(--accent-2);}
+  .chip.warn{background:var(--warn-soft);border-color:#f0dcb6;color:var(--warn);}
+
+  h2{font-size:21px;margin:46px 0 14px;padding-bottom:8px;border-bottom:1px solid var(--line);}
+  h3{font-size:16.5px;margin:26px 0 10px;color:var(--ink);}
+  p{margin:10px 0;color:var(--ink-2);}
+  ul,ol{color:var(--ink-2);margin:10px 0;padding-left:22px;}
+  li{margin:5px 0;}
+  code{font-family:var(--mono);font-size:12.8px;background:#efece5;padding:1.5px 5px;border-radius:4px;color:#3b3630;}
+  pre{background:#1e2228;color:#e6e6e6;padding:14px 16px;border-radius:var(--radius);overflow:auto;font-family:var(--mono);font-size:12.6px;line-height:1.7;}
+  pre code{background:none;color:inherit;padding:0;}
+
+  .callout{border-left:3px solid var(--accent);background:var(--accent-soft);padding:12px 16px;border-radius:0 var(--radius) var(--radius) 0;margin:16px 0;color:#5b3529;font-size:14.5px;}
+  .callout.ok{border-color:var(--accent-2);background:var(--accent-2-soft);color:#264f47;}
+  .callout.warn{border-color:var(--warn);background:var(--warn-soft);color:#6b470f;}
+
+  table{width:100%;border-collapse:collapse;margin:16px 0;font-size:14px;background:#fff;border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;}
+  th,td{padding:9px 12px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top;}
+  th{background:#faf9f6;font-weight:600;font-size:13px;color:var(--ink);white-space:nowrap;}
+  tr:last-child td{border-bottom:none;}
+  td code{font-size:12.2px;}
+
+  .tree{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:16px 18px;font-family:var(--mono);font-size:13px;line-height:1.95;color:#3b3630;overflow:auto;box-shadow:var(--shadow);}
+  .tree b{color:var(--accent);font-weight:600;}
+  .tree i{color:var(--ink-3);font-style:normal;}
+
+  /* ---------- 流程图 ---------- */
+  .chart{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:26px 20px 30px;margin:18px 0 26px;box-shadow:var(--shadow);}
+  .chart .cap{font-size:12.5px;color:var(--ink-3);text-align:center;margin-top:16px;}
+  .flow{display:flex;flex-direction:column;align-items:center;}
+  .node{
+    background:#faf9f6;border:1px solid var(--line);border-radius:8px;
+    padding:9px 16px;font-size:13.6px;color:var(--ink);text-align:center;
+    max-width:560px;line-height:1.6;
+  }
+  .node small{display:block;color:var(--ink-3);font-size:11.8px;line-height:1.5;}
+  .node.start{background:var(--accent-2);border-color:var(--accent-2);color:#fff;border-radius:999px;font-weight:600;padding:8px 22px;}
+  .node.start small{color:#cfe6e0;}
+  .node.end{background:#3b3630;border-color:#3b3630;color:#fff;border-radius:999px;font-weight:600;padding:8px 22px;}
+  .node.end small{color:#cfc8bd;}
+  .node.dec{background:var(--warn-soft);border-color:#ecd7ab;color:var(--warn);font-weight:600;border-radius:8px;}
+  .node.key{background:var(--accent-soft);border-color:#e8cdc4;color:#7a3524;font-weight:600;}
+  .node.api{background:#fff;border-style:dashed;color:var(--ink-2);font-size:12.8px;}
+
+  .arrow{width:2px;height:24px;background:#c9c4b8;position:relative;}
+  .arrow::after{content:"";position:absolute;left:50%;bottom:-1px;transform:translateX(-50%);border:5px solid transparent;border-top-color:#c9c4b8;}
+
+  .branch{display:grid;grid-template-columns:1fr 1fr;gap:0 18px;width:100%;max-width:760px;margin:0 auto;}
+  .lane{display:flex;flex-direction:column;align-items:center;}
+  .lane-label{font-size:12px;font-weight:700;color:var(--accent-2);background:var(--accent-2-soft);padding:2px 10px;border-radius:999px;margin-bottom:0;}
+  .lane-label.no{color:var(--warn);background:var(--warn-soft);}
+  .lane .arrow{height:18px;}
+  .lane .node{max-width:330px;font-size:13px;}
+
+  .split{display:grid;grid-template-columns:repeat(2,1fr);gap:14px;margin:16px 0;}
+  .card{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;box-shadow:var(--shadow);}
+  .card h4{margin:0 0 6px;font-size:14.5px;}
+  .card p{margin:0;font-size:13.6px;}
+
+  .badge{display:inline-block;font-family:var(--mono);font-size:11.5px;font-weight:700;padding:1px 7px;border-radius:5px;background:#efece5;color:#5b5348;margin-right:6px;}
+  .badge.p0{background:#f6dcd4;color:#8f2f16;}
+  .badge.p1{background:#f7ecd2;color:#7d5510;}
+  .badge.p2{background:var(--accent-2-soft);color:#2f6f63;}
+
+  footer{margin-top:60px;padding-top:18px;border-top:1px solid var(--line);color:var(--ink-3);font-size:12.8px;}
+
+  @media (max-width:980px){
+    nav{display:none;}
+    main{padding:28px 20px 60px;max-width:none;}
+    .split{grid-template-columns:1fr;}
+    .branch{grid-template-columns:1fr;gap:0;}
+    .lane{margin-bottom:10px;}
+  }
+</style>
+</head>
+<body>
+<div class="layout">
+
+<nav>
+  <div class="brand">Project Map</div>
+  <div class="sub">铜管件生成器<br>SOLIDWORKS 2025 Add-in<br>C# / WinForms / .NET 4.8</div>
+  <a class="big" href="#overview">0. 一页概述</a>
+  <a class="big" href="#map">1. 代码地图</a>
+  <a class="small" href="#map-file">文件职责</a>
+  <a class="small" href="#map-model">数据结构</a>
+  <a class="big" href="#algo">2. 核心算法</a>
+  <a class="small" href="#algo-corner">圆角几何</a>
+  <a class="small" href="#algo-precheck">预检条件</a>
+  <a class="big" href="#flow">3. 流程图</a>
+  <a class="small" href="#flow-load">插件加载</a>
+  <a class="small" href="#flow-open">窗体初始化</a>
+  <a class="small" href="#flow-build">生成铜管件</a>
+  <a class="small" href="#flow-sweep">扫描两条路线</a>
+  <a class="small" href="#flow-recog">反向识别</a>
+  <a class="big" href="#api">4. 关键 API</a>
+  <a class="big" href="#issues">5. 混乱点与整理建议</a>
+</nav>
+
+<main>
+
+<h1>铜管件生成器 — 项目大纲与流程图</h1>
+<p class="lede">
+  一个 SOLIDWORKS 2025 COM 插件：输入一串点位的相对偏移、统一弯曲半径、外径与壁厚，
+  自动生成「3D 草图路径（直线 + 相切圆弧）→ 扫描实体」，并支持反向识别当前零件、改完再重新生成。
+</p>
+<div class="meta">
+  <span class="chip ok">C# / .NET Framework 4.8 / x64</span>
+  <span class="chip">WinForms 单窗体</span>
+  <span class="chip">ISwAddin + CommandManager</span>
+  <span class="chip warn">无第三方依赖</span>
+</div>
+
+<h2 id="overview">0. 一页概述</h2>
+
+<table>
+  <tr><th style="width:120px">维度</th><th>内容</th></tr>
+  <tr><td>做什么</td><td>按点位生成铜管件：3D 草图（直线 + 圆角圆弧）+ 圆形薄壁扫描；生成结果可被反读回界面继续修改。</td></tr>
+  <tr><td>怎么进去</td><td>SOLIDWORKS 功能区「铜管件生成器」选项卡 → 按钮「生成铜管件」→ <code>SwAddin.OnGenerate</code> → 弹出 <code>CopperTubeForm</code>。</td></tr>
+  <tr><td>三层结构</td><td>① 插件壳（<code>SwAddin</code>，COM/UI 接入）② 交互层（<code>CopperTubeForm</code>，表格与参数）③ 领域层（<code>TubeBuilder</code> 建模、<code>SketchRecognizer</code> 反读）。</td></tr>
+  <tr><td>数据流</td><td>表格字符串 → <code>List&lt;TubePoint&gt;</code>（mm，相对上一点）→ 绝对坐标（m）→ 切线/切点/圆心 → SketchSegment → Sweep → 回写自定义属性 <code>CT_Points / CT_Radius / CT_OuterDia / CT_Wall</code>。</td></tr>
+  <tr><td>失败策略</td><td>几何先做纯数学预检（不碰 SOLIDWORKS）；扫描先试「圆形轮廓 + 薄壁」，失败回退「双圆轮廓扫描」；日志一律写 <code>%TEMP%\CopperTubeAddIn_*.log</code>。</td></tr>
+  <tr><td>一句话现状</td><td>功能闭环，但几何计算在 <code>ValidateGeometry</code> 与 <code>BuildCore</code> 里各写了一遍、两套扫描方案的注释与调用顺序相反、<code>build.bat</code> 漏编 <code>SketchRecognizer.cs</code> —— 这就是「乱」的三个主要来源。</td></tr>
+</table>
+
+<h2 id="map">1. 代码地图</h2>
+
+<div class="tree">
+solidworks-plugin/<br>
+├─ <b>CopperTubeAddIn.sln</b> <i>— 解决方案（ToolsVersion 15，x64）</i><br>
+├─ <b>build.bat</b> <i>— 直接调 Roslyn csc 编译，不依赖 .NET SDK</i><br>
+├─ <b>register.bat</b> <i>— regasm /codebase 注册、复制 Interop DLL、写/删注册表</i><br>
+├─ <b>README.md</b> <i>— 编译 / 注册 / 使用说明</i><br>
+└─ CopperTubeAddIn/<br>
+&nbsp;&nbsp;&nbsp;├─ <b>SwAddin.cs</b> <i>— ISwAddin 入口、命令组、COM 注册表写入（唯一 GUID）</i><br>
+&nbsp;&nbsp;&nbsp;├─ <b>CopperTubeForm.cs</b> <i>— 主窗体：点位表格 / 参数 / 日志 / 识别 / 生成</i><br>
+&nbsp;&nbsp;&nbsp;├─ <b>SketchRecognizer.cs</b> <i>— 反读：自定义属性优先，否则从 3D 草图几何反推点位</i><br>
+&nbsp;&nbsp;&nbsp;├─ <b>TubeBuilder.cs</b> <i>— 建模核心：预检 + 3D 草图 + 扫描（含两套方案）</i><br>
+&nbsp;&nbsp;&nbsp;├─ <b>TubePoint.cs</b> <i>— 点位值对象（mm，相对上一点）</i><br>
+&nbsp;&nbsp;&nbsp;├─ Properties/<b>AssemblyInfo.cs</b> <i>— 程序集元数据</i><br>
+&nbsp;&nbsp;&nbsp;└─ <b>CopperTubeAddIn.csproj</b> <i>— 工程文件，SWInteropPath 指向 SOLIDWORKS 安装目录</i><br>
+</div>
+
+<h3 id="map-file">文件职责与依赖方向</h3>
+
+<table>
+  <tr><th style="width:150px">文件</th><th style="width:150px">层</th><th>职责 / 依赖</th></tr>
+  <tr><td><code>SwAddin.cs</code></td><td>插件壳</td><td><code>ConnectToSW</code>（转换 <code>ISldWorks</code> → <code>SetAddinCallbackInfo2</code> → 建命令组 → 建功能区选项卡）、<code>DisconnectFromSW</code>（关窗体、<code>RemoveCommandGroup2</code>、释放引用并 GC）、<code>OnGenerate</code>/<code>OnGenerateEnable</code> 按名称回调。<b>依赖</b>：sldworks、swconst、swpublished、<code>CopperTubeForm</code>。</td></tr>
+  <tr><td><code>CopperTubeForm.cs</code></td><td>交互层</td><td>代码建 UI（TableLayoutPanel 五段：提示 / 表格 / 按钮行 / 参数 / 日志）。负责：表格 ↔ <code>TubePoint</code> 互转、输入校验、写日志、调 <code>TubeBuilder.ValidateGeometry</code> 做实时预检、调 <code>TubeBuilder.Build</code> 生成、调 <code>SketchRecognizer</code> 识别。<b>不直接碰</b>几何公式。</td></tr>
+  <tr><td><code>TubeBuilder.cs</code></td><td>领域层</td><td>纯几何 + SOLIDWORKS 建模。对外只有 2 个静态/实例方法：<code>ValidateGeometry</code>、<code>Build</code>。内部：<code>BuildCore</code>（主流程）、<code>TrySweepThin</code>（方案 A）、<code>TrySweepWithTwoCircles</code>（方案 B）、<code>CreateNormalPlane</code>（基准面）、<code>V3</code> 向量工具。</td></tr>
+  <tr><td><code>SketchRecognizer.cs</code></td><td>领域层</td><td>只读侦察。<code>Recognize</code> → <code>TryReadCustomProperties</code>（命中即返回）→ <code>Find3DSketch</code> → <code>ReadSegments</code> → <code>OrderChain</code>（首尾相接排序）→ <code>RestoreVertices</code>（相邻直线求交得拐点）→ 读第一段圆弧半径 → <code>ReadSweepParameters</code> 反读外径/壁厚。</td></tr>
+  <tr><td><code>TubePoint.cs</code></td><td>模型</td><td>X/Y/Z（mm）。约定：<b>第 1 点必须是原点</b>，其后每点相对上一点。</td></tr>
+</table>
+
+<div class="callout ok">
+依赖方向是单向的：<code>SwAddin → CopperTubeForm → TubeBuilder / SketchRecognizer → TubePoint</code>。
+<code>TubeBuilder</code> 与 <code>SketchRecognizer</code> 之间没有依赖，只通过零件里的自定义属性（<code>CT_*</code>）和 3D 草图间接协作。
+</div>
+
+<h3 id="map-model">数据结构</h3>
+
+<table>
+  <tr><th style="width:170px">类型</th><th>位置</th><th>字段 / 语义</th></tr>
+  <tr><td><code>TubePoint</code></td><td>TubePoint.cs</td><td><code>X,Y,Z</code>（mm）。第 1 点为 (0,0,0)，其余为相对上一点的增量。</td></tr>
+  <tr><td><code>RecognizedTube</code></td><td>SketchRecognizer.cs</td><td><code>Ok</code>、<code>Message</code>、<code>Log</code>（StringBuilder）、<code>Points</code>、<code>BendRadiusMm</code>(15)、<code>OuterDiameterMm</code>(12)、<code>WallThicknessMm</code>(1)。</td></tr>
+  <tr><td><code>BuildResult</code></td><td>TubeBuilder.cs</td><td><code>Ok</code>、<code>Message</code>、<code>Log</code>。所有失败都走 <code>Fail(result, 中文原因)</code>，日志与提示同源。</td></tr>
+  <tr><td><code>V3</code> / <code>Seg</code></td><td>两个类各自私有</td><td>轻量向量与线段/圆弧容器。<b>注意</b>：<code>TubeBuilder</code> 与 <code>SketchRecognizer</code> 各写了一份 <code>V3</code>（字段可读性/可变性还不一致），是重复代码。</td></tr>
+  <tr><td>零件自定义属性</td><td>SOLIDWORKS 文档内</td><td><code>CT_Points</code>（<code>x,y,z;x,y,z;…</code>，InvariantCulture）、<code>CT_Radius</code>、<code>CT_OuterDia</code>、<code>CT_Wall</code>。既是生成留痕，也是识别时的一等数据源。</td></tr>
+</table>
+
+<h2 id="algo">2. 核心算法</h2>
+
+<h3 id="algo-corner">圆角几何：从折线到切线+圆弧</h3>
+
+<p>输入是折线顶点 <code>P0…Pn</code>（绝对坐标）。对每个中间点 <code>Pi</code>：
+取两段单位方向 <code>d(i-1)</code>、<code>d(i)</code>，夹角 <code>φ = acos(d(i-1)·d(i))</code>。</p>
+
+<pre><code>切点退让量   T  = R / tan(φ/2)                  // 沿线方向各退 T，得到两个切点
+角平分线     b  = normalize(d(i) - d(i-1))       // 指向圆心
+圆心         C  = Pi + b * (R / sin(φ/2))
+前切点       A  = Pi - d(i-1) * T
+后切点       B  = Pi + d(i)   * T
+弧上一点     M  = C + normalize(normalize(A-C) + normalize(B-C)) * R   // 劣弧中点</code></pre>
+
+<p>于是每段线变成 <code>[Pi + d*T_i , Pi+1 - d*T_(i+1)]</code>，每个拐角插一段
+<code>Create3PointArc(A, B, M)</code>（注意 SolidWorks 的参数顺序是 <b>起点、终点、弧上一点</b>）。
+生成后还会逐段核对实际端点是否落在预期切点上（误差 &gt; 0.01 mm 即判定失败），防止出现大圆弧或断线。</p>
+
+<h3 id="algo-precheck">预检条件（不碰 SOLIDWORKS 的纯数学判定）</h3>
+
+<table>
+  <tr><th style="width:210px">检查</th><th>判定</th><th>失败提示</th></tr>
+  <tr><td>点位/参数基本合法</td><td><code>count ≥ 2</code>、<code>R &gt; 0</code>、外径 &gt; 0、<code>0 &lt; 壁厚 &lt; 外径/2</code></td><td>“至少需要 2 个点位 / 壁厚必须小于外径的一半”等</td></tr>
+  <tr><td>相邻点不重合</td><td>段长 &gt; 1e-6 m</td><td>“第 i 点与第 i+1 点重合”</td></tr>
+  <tr><td>拐角不是 0° / 180°</td><td><code>1e-4 &lt; φ &lt; π-1e-4</code></td><td>“第 i 点是 180° 折返”</td></tr>
+  <tr><td>圆弧可闭合</td><td><code>| |A-C| - R | &lt; 1e-4</code> 且 <code>| |B-C| - R | &lt; 1e-4</code></td><td>“圆弧几何无法闭合”</td></tr>
+  <tr><td>每段容得下两端圆角</td><td><code>T_i + T_(i+1) ≤ 段长 - 1e-6</code></td><td>“第 i 段长度 L，两端圆角需要 X，超出 Y —— 加大间距或减小 R”</td></tr>
+</table>
+
+<h2 id="flow">3. 流程图</h2>
+
+<h3 id="flow-load">3.1 插件安装与加载</h3>
+
+<div class="chart">
+  <div class="flow">
+    <div class="node start">register.bat（管理员）<small>regasm /codebase + 复制 Interop DLL</small></div>
+    <div class="arrow"></div>
+    <div class="node key">ComRegisterFunction → WriteAddinRegistry(true)<small>HKLM\SOFTWARE\SolidWorks\Addins\{GUID}（无权限退回 HKCU）<br>+ AddInsStartup\{GUID} = 1</small></div>
+    <div class="arrow"></div>
+    <div class="node">SOLIDWORKS 启动 → 读注册表 → 加载 Add-in</div>
+    <div class="arrow"></div>
+    <div class="node api">ISwAddin.ConnectToSW(ThisSW, Cookie)</div>
+    <div class="arrow"></div>
+    <div class="node">ThisSW → ISldWorks 转换<small>失败：弹窗 + 写 %TEMP%\CopperTubeAddIn_load.log，返回 false</small></div>
+    <div class="arrow"></div>
+    <div class="node api">SetAddinCallbackInfo2(0, this, addinId)<small>要求对象可转 IDispatch → 因此类上必须 ClassInterface(AutoDispatch)</small></div>
+    <div class="arrow"></div>
+    <div class="node">CreateCommandGroup()<small>GetCommandManager → CreateCommandGroup2(21315)<br>AddCommandItem2(“OnGenerate”,“OnGenerateEnable”)<br>HasToolbar/HasMenu/Activate</small></div>
+    <div class="arrow"></div>
+    <div class="node">为 Part / Assembly / Drawing 各建功能区选项卡<small>GetCommandTab 不存在则 AddCommandTab + CommandTabBox.AddCommands</small></div>
+    <div class="arrow"></div>
+    <div class="node end">功能区出现「生成铜管件」按钮</div>
+  </div>
+  <div class="cap">卸载路径：SOLIDWORKS 退出 → DisconnectFromSW（关窗体、RemoveCommandGroup2、置空引用、GC）；regasm /unregister → 删注册表。</div>
+</div>
+
+<h3 id="flow-open">3.2 点按钮后：窗体初始化与文档上下文判断</h3>
+
+<div class="chart">
+  <div class="flow">
+    <div class="node start">OnGenerate()<small>每次点击都新建窗体，点位与参数回默认值</small></div>
+    <div class="arrow"></div>
+    <div class="node">new CopperTubeForm(swApp) → InitializeUi / ResetPoints</div>
+    <div class="arrow"></div>
+    <div class="node api">InitializeTarget(): 取 IActiveDoc2</div>
+    <div class="arrow"></div>
+    <div class="node dec">当前文档为空？</div>
+    <div class="arrow"></div>
+    <div class="branch">
+      <div class="lane">
+        <div class="lane-label">是</div>
+        <div class="arrow"></div>
+        <div class="node">CreateTarget() → INewPart()<small>失败则提示“请先打开一个零件”</small></div>
+      </div>
+      <div class="lane">
+        <div class="lane-label">否 → Classify(model)</div>
+        <div class="arrow"></div>
+        <div class="node"><small>① 有 CT_Points 自定义属性 → Tube<br>② 有 Sweep + Sketch → Tube<br>③ 只有草图/其它特征 → Other<br>④ 只有原点/基准面 → Blank</small></div>
+      </div>
+    </div>
+    <div class="arrow"></div>
+    <div class="branch">
+      <div class="lane">
+        <div class="lane-label">Tube</div>
+        <div class="arrow"></div>
+        <div class="node">Recognize(swApp, active)<small>成功 → FillFrom(rec) 回填表格与三个参数</small></div>
+      </div>
+      <div class="lane">
+        <div class="lane-label no">Blank / Other</div>
+        <div class="arrow"></div>
+        <div class="node">Blank：直接在当前零件里生成<br>Other：CreateTarget() 另建新零件</div>
+      </div>
+    </div>
+    <div class="arrow"></div>
+    <div class="node end">等待用户编辑点位 / 参数</div>
+  </div>
+  <div class="cap">表格首行只读（原点）；CellValueChanged 与 R 变化都会触发 RefreshPrecheck 实时预检，结果去重后写入日志框。</div>
+</div>
+
+<h3 id="flow-build">3.3 主流程：生成铜管件（TubeBuilder.Build → BuildCore）</h3>
+
+<div class="chart">
+  <div class="flow">
+    <div class="node start">点击「生成铜管件」<small>OnGenerateClick：ReadPoints → 校验壁厚&lt;外径/2 → ValidateGeometry</small></div>
+    <div class="arrow"></div>
+    <div class="node dec">预检通过？</div>
+    <div class="arrow"></div>
+    <div class="branch">
+      <div class="lane">
+        <div class="lane-label no">否</div>
+        <div class="arrow"></div>
+        <div class="node">日志输出中文原因，<b>不创建任何草图</b>，结束</div>
+      </div>
+      <div class="lane">
+        <div class="lane-label">是</div>
+        <div class="arrow"></div>
+        <div class="node">进入 BuildCore</div>
+      </div>
+    </div>
+    <div class="arrow"></div>
+    <div class="node">① 相对坐标累加 → 绝对坐标（mm → m）</div>
+    <div class="arrow"></div>
+    <div class="node">② 每段单位方向 d(i)</div>
+    <div class="arrow"></div>
+    <div class="node">③ 拐角：φ、T = R/tan(φ/2)、圆心、切点；记录 isCorner[]</div>
+    <div class="arrow"></div>
+    <div class="node dec">④ 每段 T_i + T_(i+1) ≤ 段长？</div>
+    <div class="arrow"></div>
+    <div class="branch">
+      <div class="lane">
+        <div class="lane-label no">否</div>
+        <div class="arrow"></div>
+        <div class="node">Fail：段长容不下圆角</div>
+      </div>
+      <div class="lane">
+        <div class="lane-label">是</div>
+        <div class="arrow"></div>
+        <div class="node">⑤ 选目标零件：targetModel 是零件 → 用它<br>否则 INewPart() → 否则 NewDocument(默认模板)</div>
+      </div>
+    </div>
+    <div class="arrow"></div>
+    <div class="node key">⑥ Insert3DSketch(true) → 逐段 CreateLine + 拐角 Create3PointArc<small>每段圆弧核对端点：反向可接受，偏差 &gt; 0.01 mm 直接失败</small></div>
+    <div class="arrow"></div>
+    <div class="node">⑦ 全选实体 → SketchAddConstraints("sgFIXED") → 退出草图 → EditRebuild3</div>
+    <div class="arrow"></div>
+    <div class="node">⑧ 写自定义属性 CT_Points / CT_Radius / CT_OuterDia / CT_Wall</div>
+    <div class="arrow"></div>
+    <div class="node">⑨ 取 FeatureByPositionReverse(0) 作为扫描路径；统计相邻实体最大间隙（仅记录）</div>
+    <div class="arrow"></div>
+    <div class="node key">⑩ 扫描：先 TrySweepThin（Mark 1→2→4），失败再 TrySweepWithTwoCircles</div>
+    <div class="arrow"></div>
+    <div class="node dec">扫描成功？</div>
+    <div class="arrow"></div>
+    <div class="branch">
+      <div class="lane">
+        <div class="lane-label no">否</div>
+        <div class="arrow"></div>
+        <div class="node">保留 3D 草图，报“扫描失败，详见日志”</div>
+      </div>
+      <div class="lane">
+        <div class="lane-label">是</div>
+        <div class="arrow"></div>
+        <div class="node end">铜管件生成完成</div>
+      </div>
+    </div>
+  </div>
+  <div class="cap">全过程写入 %TEMP%\CopperTubeAddIn_build.log（逐行 log + 最终 Message），界面日志框同步显示同一份内容。</div>
+</div>
+
+<h3 id="flow-sweep">3.4 两条扫描路线</h3>
+
+<div class="split">
+  <div class="card">
+    <h4>方案 A：<code>TrySweepThin</code>（代码里先试这条）</h4>
+    <p>选中 3D 草图路径 → <code>CreateDefinition(swFmSweep)</code> → 置
+    <code>CircularProfile=true</code>、<code>ThinFeature=true</code>、
+    <code>CircularProfileDiameter=外径</code>、<code>SetWallThickness(true, 壁厚)</code> →
+    <code>CreateFeature</code>。无需基准面与轮廓草图，参数最省事。
+    失败时用 <code>GetCreateFeatureErrors</code> 拿诊断信息，Mark 依次取 1 / 2 / 4 重试。</p>
+  </div>
+  <div class="card">
+    <h4>方案 B：<code>TrySweepWithTwoCircles</code>（回退）</h4>
+    <p>用首段直线的「线 + 起点」建垂直基准面（<code>InsertRefPlane</code>，垂直+重合，两种选择顺序都试）
+    → 在基准面画外径圆与内径圆 → <code>data.Profile = 轮廓草图</code>、
+    <code>data.Path = 3D 草图</code>、<code>Merge=true</code>、
+    <code>AdvancedSmoothing=true</code> → <code>CreateFeature</code>。几何完全可控，但依赖基准面建立成功。</p>
+  </div>
+</div>
+
+<div class="callout warn">
+<b>注意（文档/代码不一致）：</b><code>TubeBuilder</code> 类注释写的是“先基准面双圆轮廓，再扫描”，
+而 <code>BuildCore</code> 实际先调 <code>TrySweepThin</code>、失败才走双圆轮廓；
+<code>TrySweepWithTwoCircles</code> 的 XML 注释又写着“主方案”。三处描述互相矛盾，建议统一按代码为准，只保留一处注释。
+</div>
+
+<h3 id="flow-recog">3.5 反向识别：从零件读回点位（SketchRecognizer）</h3>
+
+<div class="chart">
+  <div class="flow">
+    <div class="node start">Recognize(swApp, model)</div>
+    <div class="arrow"></div>
+    <div class="node dec">零件有 CT_Points 属性？</div>
+    <div class="arrow"></div>
+    <div class="branch">
+      <div class="lane">
+        <div class="lane-label">有（快路径）</div>
+        <div class="arrow"></div>
+        <div class="node">按 <code>;</code> 与 <code>,</code> 拆出相对坐标<small>点数 ≥ 2 → 读 CT_Radius / CT_OuterDia / CT_Wall → 直接返回 Ok</small></div>
+      </div>
+      <div class="lane">
+        <div class="lane-label no">没有（几何反推）</div>
+        <div class="arrow"></div>
+        <div class="node">Find3DSketch：遍历特征，取 Is3D() 的草图</div>
+      </div>
+    </div>
+    <div class="arrow"></div>
+    <div class="node">ReadSegments：收集 LINE / ARC 的起点终点（ARC 额外取圆心与半径）</div>
+    <div class="arrow"></div>
+    <div class="node">OrderChain：找“起点不被别人终点接上”的段作为首段，再逐段首尾相接排序</div>
+    <div class="arrow"></div>
+    <div class="node key">RestoreVertices：对每段圆弧取前后两条直线的<b>交点</b>即原始拐点<small>首点取首段起点，末点取末段终点；若没有圆弧则退回“每条直线的终点”</small></div>
+    <div class="arrow"></div>
+    <div class="node">绝对坐标 → 相对上一点的偏移（×1000 转 mm）；取第一条圆弧半径作为弯曲半径</div>
+    <div class="arrow"></div>
+    <div class="node">ReadSweepParameters：找 Sweep 特征反读 CircularProfileDiameter 与 GetWallThickness</div>
+    <div class="arrow"></div>
+    <div class="node end">返回 RecognizedTube → 界面 FillFrom 回填</div>
+  </div>
+  <div class="cap">识别过程与结果写入 %TEMP%\CopperTubeAddIn_recognize.log；失败时 Message 为中文原因（无零件 / 无 3D 草图 / 无线段 / 无法还原）。</div>
+</div>
+
+<h2 id="api">4. 关键 SOLIDWORKS API 清单</h2>
+
+<table>
+  <tr><th style="width:250px">API</th><th>用在哪</th><th>备注</th></tr>
+  <tr><td><code>ISwAddin.ConnectToSW</code></td><td>SwAddin</td><td>必须 <code>ClassInterface(AutoDispatch)</code> 才能被按方法名回调</td></tr>
+  <tr><td><code>SetAddinCallbackInfo2</code></td><td>SwAddin</td><td>传 0 表示无位图</td></tr>
+  <tr><td><code>CreateCommandGroup2</code> / <code>AddCommandItem2</code> / <code>AddCommandTab</code></td><td>SwAddin</td><td>SW2025 必须显式建 CommandManager 选项卡，旧式菜单不显示</td></tr>
+  <tr><td><code>SketchManager.Insert3DSketch</code> / <code>CreateLine</code> / <code>Create3PointArc</code></td><td>TubeBuilder</td><td>圆弧参数顺序：起点、终点、弧上点</td></tr>
+  <tr><td><code>SketchManager.InsertSketch</code> / <code>CreateCircleByRadius</code></td><td>TubeBuilder</td><td>方案 B 的双圆轮廓</td></tr>
+  <tr><td><code>FeatureManager.InsertRefPlane</code></td><td>TubeBuilder</td><td>线+点建垂直基准面，两种选择顺序各试一次</td></tr>
+  <tr><td><code>FeatureManager.CreateDefinition(swFmSweep)</code> / <code>CreateFeature</code> / <code>GetCreateFeatureErrors</code></td><td>TubeBuilder</td><td>两套扫描方案共用</td></tr>
+  <tr><td><code>Extension.SelectByID2</code></td><td>TubeBuilder</td><td>按名称选路径（Mark 分割），带 <code>@文档名</code> 兜底</td></tr>
+  <tr><td><code>Extension.CustomPropertyManager</code> / <code>Get4</code> / <code>Add3</code></td><td>两者</td><td><code>CT_*</code> 是本项目的“状态持久化”机制</td></tr>
+  <tr><td><code>Feature.GetTypeName2</code> / <code>ISketch.Is3D</code> / <code>GetSketchSegments</code></td><td>SketchRecognizer、Form.Classify</td><td>按特征类型字符串匹配，属弱类型判断，需注意多语言环境下的名称差异</td></tr>
+</table>
+
+<h2 id="issues">5. 现状混乱点与整理建议</h2>
+
+<table>
+  <tr><th style="width:70px">优先级</th><th style="width:240px">问题</th><th>位置 / 说明</th><th style="width:260px">建议</th></tr>
+  <tr>
+    <td><span class="badge p0">P0</span></td>
+    <td><code>build.bat</code> 漏编 <code>SketchRecognizer.cs</code></td>
+    <td>编译列表只有 AssemblyInfo / TubePoint / TubeBuilder / CopperTubeForm / SwAddin，而 Form 里引用了 <code>SketchRecognizer</code>，用脚本编译必然 CS0246。</td>
+    <td>补一行 <code>"%PROJ%\SketchRecognizer.cs"</code>；或改成 <code>msbuild CopperTubeAddIn.sln</code> 走 csproj，避免两处清单不同步。</td>
+  </tr>
+  <tr>
+    <td><span class="badge p0">P0</span></td>
+    <td>几何逻辑写了两遍</td>
+    <td><code>ValidateGeometry</code>（纯数学，mm）与 <code>BuildCore</code> 步骤 ①②③+段长检查几乎逐行重复，单位还不同（前者 mm、后者 m）。改一处忘另一处就会“预检通过但生成失败”。</td>
+    <td>抽 <code>PathSolver</code>：输入 <code>TubePoint[] + R</code>，输出 <code>{ 绝对点, 方向, T[], 圆心[], 切点[], 错误 }</code>；预检与建模共用它，单位统一为 m。</td>
+  </tr>
+  <tr>
+    <td><span class="badge p1">P1</span></td>
+    <td>两套扫描方案的主次描述相反</td>
+    <td>类注释说“基准面双圆为主”，<code>BuildCore</code> 先调 <code>TrySweepThin</code>，而 <code>TrySweepWithTwoCircles</code> 的注释又自称主方案；<code>TrySweepWithTwoCircles</code> 的 <code>log</code> 参数未使用。</td>
+    <td>只留一份“方案顺序”说明；把扫描策略抽成 <code>ISweepStrategy[]</code> 按顺序试，注释随代码走。</td>
+  </tr>
+  <tr>
+    <td><span class="badge p1">P1</span></td>
+    <td>日志写文件逻辑重复三处</td>
+    <td><code>SwAddin.Log</code>、<code>Recognize</code> 尾部、<code>Build</code> 尾部各自 <code>File append + try/catch</code>，文件名与格式还不统一（一个先写时间戳，两个后写）。</td>
+    <td>统一 <code>AddinLog.Write(string tag, string text)</code>，全部走 <code>%TEMP%\CopperTubeAddIn.log</code> 或分 tag 归档。</td>
+  </tr>
+  <tr>
+    <td><span class="badge p1">P1</span></td>
+    <td>两份 <code>V3</code> 结构</td>
+    <td><code>TubeBuilder.V3</code> 是 readonly 字段，<code>SketchRecognizer.V3</code> 是可变字段；<code>Cross/Dot/Len/Norm</code> 也各写一份。</td>
+    <td>提取 <code>Geometry/Vec3.cs</code> 单份实现，两个类共用。</td>
+  </tr>
+  <tr>
+    <td><span class="badge p1">P1</span></td>
+    <td>路径硬编码两处</td>
+    <td><code>build.bat</code> 与 <code>register.bat</code> 都把 SOLIDWORKS 目录写成 <code>D:\Program Files\SOLIDWORKS Corp\SOLIDWORKS</code>，csproj 里还有第三份 <code>SWInteropPath</code>。</td>
+    <td>统一读环境变量 <code>%SWDIR%</code>（脚本里若为空则用默认值），csproj 保持可覆盖属性即可。</td>
+  </tr>
+  <tr>
+    <td><span class="badge p2">P2</span></td>
+    <td>UI 与业务耦合较紧</td>
+    <td><code>CopperTubeForm</code> 里同时做 UI 构建、表格解析、文档分类、预检调度、日志输出（567 行）。</td>
+    <td>把“表格 ↔ TubePoint”抽成 <code>PointGridAdapter</code>；把 <code>Classify</code> 挪到 <code>DocumentClassifier</code>。</td>
+  </tr>
+  <tr>
+    <td><span class="badge p2">P2</span></td>
+    <td>功能边界限制未在界面体现</td>
+    <td>弯曲半径是全局单值；识别时只取“第一条圆弧”的半径；自定义属性缺任一项时静默回落默认值。</td>
+    <td>在界面提示“所有拐角共用同一 R”，识别结果来自几何时明确标注“半径取自第 1 个圆角”。</td>
+  </tr>
+  <tr>
+    <td><span class="badge p2">P2</span></td>
+    <td>仓库里混入无关文档</td>
+    <td>根目录 <code>04-26_AI编程Agent代码理解与上下文压缩工具选型.html</code> 与本插件无关；<code>bin/</code>、<code>obj/</code> 也在目录里（已由 .gitignore 排除）。</td>
+    <td>把无关 HTML 移出仓库或放到 <code>_notes/</code>；源码、脚本、文档分区。</td>
+  </tr>
+</table>
+
+<div class="callout">
+<b>建议的目录形态（整理后）</b>
+<pre><code>src/CopperTubeAddIn/
+  App/SwAddin.cs              插件壳（COM + 命令组）
+  UI/CopperTubeForm.cs        仅界面与事件
+  UI/PointGridAdapter.cs      表格 ↔ TubePoint
+  Core/PathSolver.cs          几何求解（预检 + 切点/圆心）
+  Core/TubeBuilder.cs         草图与扫描
+  Core/SweepStrategies.cs     方案 A / B
+  Core/SketchRecognizer.cs    反向识别
+  Model/TubePoint.cs
+  Common/Vec3.cs  Common/AddinLog.cs  Common/SwDocumentClassifier.cs
+scripts/build.bat  scripts/register.bat
+docs/大纲与流程图.html</code></pre>
+</div>
+
+<footer>
+本文档由源码通读生成，覆盖 <code>SwAddin.cs</code> / <code>CopperTubeForm.cs</code> / <code>TubeBuilder.cs</code> /
+<code>SketchRecognizer.cs</code> / <code>TubePoint.cs</code> / <code>build.bat</code> / <code>register.bat</code> / <code>*.csproj</code>。
+行号与符号名以当前提交为准。
+</footer>
+
+</main>
+</div>
+</body>
+</html>

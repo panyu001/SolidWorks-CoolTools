@@ -1,0 +1,784 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI 编程 Agent 的代码理解与上下文压缩：Code2Prompt / RepoMap / CodeGraph / AOCI-CODE</title>
+<style>
+  :root{
+    --bg:#f7f6f3;
+    --panel:#ffffff;
+    --ink:#1c1e21;
+    --ink-2:#4a4f57;
+    --ink-3:#7a808a;
+    --line:#e3e0d8;
+    --accent:#b8472d;
+    --accent-soft:#f6ebe7;
+    --accent-2:#2f6f63;
+    --accent-2-soft:#e8f1ef;
+    --code-bg:#1e2228;
+    --code-ink:#e6e6e6;
+    --warn:#8a5a12;
+    --warn-soft:#fdf4e3;
+    --ok:#2f6f63;
+    --ok-soft:#e8f1ef;
+    --radius:10px;
+    --shadow:0 1px 2px rgba(20,20,20,.04), 0 8px 24px rgba(20,20,20,.05);
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", "Microsoft YaHei Mono", monospace;
+    --sans: "PingFang SC","Hiragino Sans GB","Microsoft YaHei","Source Han Sans SC","Noto Sans SC",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  }
+  *{box-sizing:border-box;}
+  html{scroll-behavior:smooth;}
+  body{
+    margin:0;background:var(--bg);color:var(--ink);
+    font-family:var(--sans);font-size:15.5px;line-height:1.78;
+    -webkit-font-smoothing:antialiased;
+  }
+  /* 顶部阅读进度 */
+  #progress{position:fixed;top:0;left:0;height:3px;width:0;background:linear-gradient(90deg,var(--accent),#d98356);z-index:60;transition:width .12s linear;}
+
+  .layout{display:flex;max-width:1360px;margin:0 auto;gap:0;align-items:flex-start;}
+
+  /* 侧栏 */
+  aside{
+    position:sticky;top:0;width:266px;flex:0 0 266px;height:100vh;
+    background:transparent;padding:34px 18px 40px 24px;overflow-y:auto;
+    border-right:1px solid var(--line);
+  }
+  aside .brand{font-size:12px;letter-spacing:.16em;color:var(--ink-3);text-transform:uppercase;margin-bottom:14px;}
+  aside nav a{
+    display:block;padding:6px 10px;border-radius:7px;color:var(--ink-2);
+    text-decoration:none;font-size:13.5px;line-height:1.5;
+    border-left:2px solid transparent;transition:.18s;
+  }
+  aside nav a:hover{background:#efece4;color:var(--ink);}
+  aside nav a.active{background:var(--accent-soft);color:var(--accent);border-left-color:var(--accent);font-weight:600;}
+  aside nav a.sub{padding-left:22px;font-size:12.8px;color:var(--ink-3);}
+  aside nav .grp{margin-top:16px;}
+
+  /* 主体 */
+  main{flex:1 1 auto;min-width:0;padding:0 46px 120px;}
+
+  header.hero{
+    padding:58px 0 30px;border-bottom:1px solid var(--line);margin-bottom:38px;
+  }
+  .kicker{font-size:12.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);font-weight:700;margin-bottom:14px;}
+  h1{font-size:33px;line-height:1.32;margin:0 0 18px;letter-spacing:-.01em;font-weight:750;}
+  .meta{display:flex;flex-wrap:wrap;gap:8px 10px;margin-bottom:18px;}
+  .chip{font-size:12px;padding:4px 10px;border-radius:999px;background:#efece4;color:var(--ink-2);border:1px solid var(--line);}
+  .chip.hot{background:var(--accent-soft);color:var(--accent);border-color:#eed9d2;}
+  .lede{font-size:15px;color:var(--ink-2);margin:0;max-width:74ch;}
+
+  h2{
+    font-size:23px;margin:56px 0 6px;line-height:1.4;font-weight:730;
+    padding-top:14px;scroll-margin-top:18px;
+  }
+  h2 .num{color:var(--accent);font-variant-numeric:tabular-nums;margin-right:10px;font-weight:800;}
+  h3{font-size:17px;margin:30px 0 8px;font-weight:700;color:var(--ink);scroll-margin-top:18px;}
+  h4{font-size:15px;margin:22px 0 6px;font-weight:700;color:var(--ink-2);}
+  p{margin:12px 0;}
+  a{color:var(--accent-2);text-decoration:none;border-bottom:1px solid #cfe0dc;}
+  a:hover{background:var(--accent-2-soft);}
+  ul,ol{margin:12px 0;padding-left:22px;}
+  li{margin:7px 0;}
+  strong{font-weight:700;}
+  hr{border:0;border-top:1px solid var(--line);margin:44px 0;}
+
+  /* 卡片/提示块 */
+  .callout{
+    border-radius:var(--radius);padding:16px 18px;margin:20px 0;
+    border:1px solid var(--line);background:var(--panel);box-shadow:var(--shadow);
+    border-left:4px solid var(--accent);
+  }
+  .callout .t{font-weight:750;font-size:13.5px;letter-spacing:.03em;margin-bottom:6px;color:var(--accent);}
+  .callout.warn{border-left-color:#d79a2b;background:var(--warn-soft);}
+  .callout.warn .t{color:var(--warn);}
+  .callout.ok{border-left-color:var(--accent-2);background:var(--accent-2-soft);}
+  .callout.ok .t{color:var(--ok);}
+  .callout p:last-child{margin-bottom:0;}
+
+  /* 表格 */
+  .tw{overflow-x:auto;margin:20px 0;border:1px solid var(--line);border-radius:var(--radius);background:var(--panel);box-shadow:var(--shadow);}
+  table{border-collapse:collapse;width:100%;font-size:13.8px;min-width:560px;}
+  thead th{
+    background:#f1eee7;text-align:left;padding:11px 14px;font-weight:700;
+    border-bottom:1px solid var(--line);white-space:nowrap;color:var(--ink);
+  }
+  td,tbody th{padding:11px 14px;border-bottom:1px solid #eeeae1;vertical-align:top;line-height:1.65;}
+  tbody tr:last-child td{border-bottom:0;}
+  tbody tr:nth-child(even){background:#fbfaf7;}
+  tbody th{text-align:left;font-weight:650;white-space:nowrap;background:#fbfaf7;}
+  td code,th code,p code,li code{
+    font-family:var(--mono);font-size:12.6px;background:#eeeae2;color:#3a3f45;
+    padding:1.5px 5px;border-radius:5px;white-space:nowrap;
+  }
+  .hl{background:#fdf2ee !important;}
+  td.em{color:var(--accent);font-weight:700;}
+
+  /* 代码块 */
+  .codebox{position:relative;margin:18px 0;}
+  .codebox pre{
+    margin:0;background:var(--code-bg);color:var(--code-ink);
+    padding:16px 18px;border-radius:var(--radius);overflow-x:auto;
+    font-family:var(--mono);font-size:12.9px;line-height:1.72;
+  }
+  .codebox pre code{background:none;color:inherit;padding:0;white-space:pre;}
+  .codebox .copy{
+    position:absolute;top:8px;right:8px;font-size:11.5px;font-family:var(--sans);
+    background:rgba(255,255,255,.1);color:#cfd2d6;border:1px solid rgba(255,255,255,.16);
+    padding:3px 9px;border-radius:6px;cursor:pointer;opacity:0;transition:.18s;
+  }
+  .codebox:hover .copy{opacity:1;}
+  .codebox .copy:hover{background:rgba(255,255,255,.2);color:#fff;}
+  .codebox .cap{font-size:12.2px;color:var(--ink-3);margin-top:6px;}
+
+  /* 目录卡片（开篇四层表） */
+  .grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:22px 0;}
+  .card{
+    background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);
+    padding:14px 15px;box-shadow:var(--shadow);
+  }
+  .card .lv{font-size:11px;letter-spacing:.12em;color:var(--ink-3);font-weight:700;}
+  .card .nm{font-size:15px;font-weight:750;margin:4px 0 6px;}
+  .card .ds{font-size:12.6px;color:var(--ink-2);line-height:1.6;}
+
+  /* 选型决策树 */
+  .tree{
+    font-family:var(--mono);font-size:13px;line-height:2;background:var(--panel);
+    border:1px solid var(--line);border-radius:var(--radius);padding:18px 20px;
+    overflow-x:auto;box-shadow:var(--shadow);white-space:pre;
+  }
+  .tree b{color:var(--accent);font-family:var(--sans);}
+
+  /* FRAS 拆解 */
+  .fras{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:16px 18px;box-shadow:var(--shadow);margin:18px 0;}
+  .fras pre{margin:0;font-family:var(--mono);font-size:12.6px;line-height:1.9;color:var(--ink-2);white-space:pre;overflow-x:auto;}
+  .fras .tag{color:var(--accent-2);font-weight:700;}
+  .fras .k{color:var(--accent);font-weight:700;}
+
+  /* 参考 */
+  .refs{font-size:13.4px;}
+  .refs li{margin:6px 0;}
+
+  /* 响应式 */
+  @media (max-width:1080px){
+    aside{display:none;}
+    main{padding:0 22px 90px;}
+    h1{font-size:26px;}
+    .grid4{grid-template-columns:repeat(2,1fr);}
+  }
+  @media (max-width:560px){
+    body{font-size:15px;}
+    .grid4{grid-template-columns:1fr;}
+    h2{font-size:20px;}
+  }
+  /* 打印 */
+  @media print{
+    aside,#progress,.copy{display:none!important;}
+    main{padding:0;}
+    body{background:#fff;}
+    .codebox pre{background:#f4f4f4;color:#111;border:1px solid #ddd;}
+  }
+</style>
+</head>
+<body>
+<div id="progress"></div>
+<div class="layout">
+
+<aside>
+  <div class="brand">知识备份 · 2026-12-01</div>
+  <nav id="toc">
+    <a href="#s0">0 · 先说结论</a>
+    <a href="#s1">1 · 问题定义</a>
+    <a href="#s2">2 · Code2Prompt（打包层）</a>
+    <a href="#s3">3 · RepoMap（摘要层）</a>
+    <a href="#s31" class="sub">3.1 三步原理</a>
+    <a href="#s32" class="sub">3.2 特征判定</a>
+    <a href="#s4">4 · CodeGraph（查询层）</a>
+    <a href="#s41" class="sub">4.1 先解决重名</a>
+    <a href="#s5">5 · AOCI-CODE（认知层）</a>
+    <a href="#s52" class="sub">5.2 FRAS 字段</a>
+    <a href="#s54" class="sub">5.4 分工铁律</a>
+    <a href="#s56" class="sub">5.6 数据库认知</a>
+    <a href="#s57" class="sub">5.7 成本与隐私</a>
+    <a href="#s59" class="sub">5.9 DSH 接入</a>
+    <a href="#s6">6 · 横向对比总表</a>
+    <a href="#s7">7 · 选型决策</a>
+    <a href="#s8">8 · 混淆与核实</a>
+    <a href="#s9">9 · 一句话记忆法</a>
+    <a href="#s10">10 · 参考资料</a>
+  </nav>
+</aside>
+
+<main>
+
+<header class="hero">
+  <div class="kicker">AI 编程工具选型 · 程序与电脑技术</div>
+  <h1>AI 编程 Agent 的代码理解与上下文压缩<br>Code2Prompt / RepoMap / CodeGraph / AOCI-CODE</h1>
+  <div class="meta">
+    <span class="chip">创建日期 2026-12-01</span>
+    <span class="chip">信息核实于 2026-12-01</span>
+    <span class="chip hot">一手资料 · 官方 README / npm 包页</span>
+    <span class="chip">用途：知识备份</span>
+  </div>
+  <p class="lede">
+    起源问题：有没有能让 Agent 更理解代码结构、提高任务完成率、同时缩减上下文的开源工具？
+    一路从「给代码加行号」问到「AOCI 和那几个比怎么样」。本文把四个层次的工具拆开讲清楚，并给出可直接照做的选型与接入步骤。
+  </p>
+</header>
+
+<!-- 0 -->
+<h2 id="s0"><span class="num">0</span>先说结论</h2>
+<p><strong>这四类不是竞品，是四个不同的层，作用可以叠加。</strong></p>
+
+<div class="grid4">
+  <div class="card"><div class="lv">L0 打包</div><div class="nm">Code2Prompt</div><div class="ds">把仓库塞成一段 prompt，可带行号。不省 token，只省手工复制。</div></div>
+  <div class="card"><div class="lv">L1 摘要</div><div class="nm">RepoMap</div><div class="ds">每次会话动态生成「仓库结构摘要图」，只给符号+签名，按预算裁剪。</div></div>
+  <div class="card"><div class="lv">L2 查询</div><div class="nm">CodeGraph</div><div class="ds">建符号/调用图，按需精确取片段，用一次查询替代十几次 grep+读文件。</div></div>
+  <div class="card"><div class="lv">L3 认知</div><div class="nm">AOCI-CODE</div><div class="ds">每个文件一行 FRAS，Git 版本化，跨会话复用，开工前先读完整索引。</div></div>
+</div>
+
+<h3>选型一句话</h3>
+<ul>
+  <li>只想<strong>快速看懂陌生仓库</strong>、不想维护任何资产 → <strong>RepoMap</strong>（现成的 <code>repomap-mcp</code>）</li>
+  <li>主要做<strong>重构、找影响面、追调用链</strong> → <strong>CodeGraph</strong></li>
+  <li><strong>同一个仓库长期迭代、业务坑多、换会话就丢上下文</strong> → <strong>AOCI-CODE</strong></li>
+  <li>三者可以同装：AOCI 给全局语义先验，CodeGraph 给精确代码证据，RepoMap 做陌生仓库兜底</li>
+</ul>
+
+<div class="callout warn">
+  <div class="t">先纠正一个易错说法</div>
+  <p><strong>AOCI-CODE 不是 OSI 意义上的开源软件</strong>，它是 FSL-1.1-MIT（Fair Source / source-available，每个版本发布两年后自动转 MIT）。内部或个人用没问题；要嵌进商业产品分发，必须先看 LICENSE。RepoMap、CodeGraph、Code2Prompt、grepai 都是标准 MIT。</p>
+</div>
+
+<hr>
+
+<!-- 1 -->
+<h2 id="s1"><span class="num">1</span>问题定义：为什么 Agent 读代码又贵又容易错</h2>
+<p>Claude Code / Codex / Cursor 这类 Agent 的原生探索方式是 <code>grep → glob → ls → 整文件读取</code>。以「登录逻辑在哪处理的，我改它会影响什么」为例：</p>
+
+<div class="codebox">
+<pre><code>Agent grep "login"
+  → 拿到 40 条行命中
+  → 判定要读 6 个文件
+  → 约 12k token 进上下文
+  → 仍然只能「猜」跨文件关系</code></pre>
+</div>
+
+<p>而它真正需要的信息（哪个函数是入口、被谁调用、改它会连带坏什么）大概只有 <strong>300 token</strong>。差额全是重复检索、重复理解、跨会话重新学习的浪费。</p>
+<p>围绕这 12k → 300 的压缩，业界走出来三条不同的路：</p>
+<ol>
+  <li><strong>压缩后整块注入</strong>（RepoMap）：把全仓库压成一份受预算约束的地图，一次性让 Agent 看到形态。</li>
+  <li><strong>结构化按需查询</strong>（CodeGraph）：不预读，Agent 提问时返回最小精确片段。</li>
+  <li><strong>持久化撰写的认知</strong>（AOCI-CODE）：把「代码之外、AST 推不出来」的业务语义沉淀成资产，跟着 Git 走。</li>
+</ol>
+
+<hr>
+
+<!-- 2 -->
+<h2 id="s2"><span class="num">2</span>Code2Prompt（L0：打包 + 行号，不理解结构）</h2>
+<p><strong>仓库</strong>：<a href="https://github.com/mufeedvh/code2prompt" target="_blank" rel="noopener">mufeedvh/code2prompt</a>（Rust，MIT）　<strong>定位</strong>：把整个代码库转成一段 LLM prompt，带源码树、Handlebars 模板、token 估算。</p>
+
+<div class="tw">
+<table>
+  <thead><tr><th>参数</th><th>短参</th><th>作用</th></tr></thead>
+  <tbody>
+    <tr><td><code>--path</code></td><td><code>-p</code></td><td>待处理目录或文件，可多次指定</td></tr>
+    <tr><td><code>--output</code></td><td><code>-o</code></td><td>输出 Markdown 文件名</td></tr>
+    <tr class="hl"><td><code>--line-number</code></td><td><code>-ln</code></td><td><strong>给代码块加行号</strong>（也就是最初问的「给代码编号」）</td></tr>
+    <tr><td><code>--gitignore</code></td><td><code>-g</code></td><td>指定 .gitignore，自动排除</td></tr>
+    <tr><td><code>--filter</code> / <code>--exclude</code></td><td><code>-f</code> / <code>-e</code></td><td>按扩展名包含 / 排除</td></tr>
+    <tr><td><code>--tokens</code></td><td>—</td><td>输出估算 token 数，可选编码（默认 cl100k_base）</td></tr>
+    <tr><td><code>--template</code></td><td><code>-t</code></td><td>自定义 Handlebars 模板</td></tr>
+    <tr><td><code>--suppress-comments</code></td><td><code>-s</code></td><td>剥掉注释</td></tr>
+  </tbody>
+</table>
+</div>
+
+<div class="codebox">
+<pre><code>code2prompt --path ./src --line-number --tokens -o prompt.md</code></pre>
+</div>
+
+<h4>能力边界（务必注意）</h4>
+<ul>
+  <li>它<strong>不做结构理解</strong>：没有 AST、没有调用关系、没有摘要，就是「按规则拼接原文」。</li>
+  <li><strong>token 数是估算，不是精确值</strong>：官方明确说「完整渲染后的 prompt 不会重新分词」，估算含模板开销但排除 JSON 外壳。贴着上下文上限用时，必须用模型自己的 tokenizer 复核。</li>
+  <li>加行号有两种用处：让模型引用精确行、配合 diff 打补丁；但它<strong>解决不了行号漂移</strong>（模型改完代码，行号全错位）。</li>
+</ul>
+
+<div class="callout">
+  <div class="t">结论</div>
+  <p>这是最原始的一层，和「让 Agent 理解代码结构」不是一回事。真正做结构的是下面三个。</p>
+</div>
+
+<hr>
+
+<!-- 3 -->
+<h2 id="s3"><span class="num">3</span>RepoMap（L1：一次性结构摘要地图，省 token 的主力）</h2>
+<p><strong>出处</strong>：Aider 在 2023 年首创（<a href="https://aider.chat/2023/10/22/repomap.html" target="_blank" rel="noopener">官方博文</a>），现已被 Claude Code 等一批工具的「仓库地图」思路沿用。<br>
+<strong>独立可用实现</strong>：<a href="https://www.npmjs.com/package/repomap-mcp" target="_blank" rel="noopener">repomap-mcp</a>（npm，TypeScript 重写，基于 RepoMapper，提供中文文档，40+ 语言）。</p>
+
+<h3 id="s31">3.1 三步原理</h3>
+<div class="codebox">
+<pre><code>源码文件 ──scan──▶ Tree-sitter AST ──extract──▶ 符号定义 &amp; 引用
+                                      │
+                                      ▼
+                            跨文件引用图（A 引用了 B 里定义的符号 → A→B）
+                                      │
+                                      ▼
+      PageRank 排序 ──▶ 选中最重要符号 ──▶ 二分搜索塞进 token 预算 ──▶ 输出地图</code></pre>
+</div>
+
+<ol>
+  <li><strong>AST 抽取</strong>：Tree-sitter 解析每个文件，提取「标签」——符号名、类型（定义/引用）、文件、行号。</li>
+  <li><strong>建图 + PageRank</strong>：以文件为节点、共享符号为边。关键是<strong>个性化加权</strong>——chat 里正在编辑的文件权重 ×50，对话中提到过的标识符额外加权。于是被 20 个文件引用的函数排在被调用一次的工具函数前面，而「被重要符号引用的符号」分数继续传导。BM25 和时效加权都没有这个传导性质。</li>
+  <li><strong>二分搜索适配预算</strong>：在 <code>max_map_tokens</code>（Aider 默认 1k，<code>--map-tokens</code> 可调）内二分找「能塞下的最重要的一批符号」，目标落在预算 ±15% 内。放进上下文的文件越少，地图自动放大；文件越多，地图自动缩小。</li>
+</ol>
+
+<p><strong>产物形态</strong>：只有类/函数/方法的<strong>签名和类型</strong>，不含函数体。相当于给模型一份 API 索引——它知道「有什么、在哪」，需要正文时再精确请求单个文件。</p>
+
+<h3 id="s32">3.2 特征判定</h3>
+<div class="tw">
+<table>
+  <thead><tr><th>维度</th><th>表现</th></tr></thead>
+  <tbody>
+    <tr><th>生命周期</th><td><strong>会话级</strong>，每次新对话重新生成，不入库、不进 Git</td></tr>
+    <tr><th>任务相关性</th><td><strong>强</strong>（PageRank 个性化，随 chat 状态动态变化）</td></tr>
+    <tr><th>生成成本</th><td>极低，全自动，无需人工 / AI 维护</td></tr>
+    <tr><th>业务隐性约束</th><td>❌ 只能从 AST 看到结构</td></tr>
+    <tr><th>典型收益</th><td>让小模型 / 小上下文窗口也能吃下大仓库的整体架构</td></tr>
+    <tr><th>短板</th><td>换任务地图就变；没有长期记忆；业务语义为零</td></tr>
+  </tbody>
+</table>
+</div>
+<p><strong>适合</strong>：陌生仓库首次上手、一次性任务、临时调试、上下文吃紧时兜底。<br>
+<strong>不适合</strong>：需要「上次那个坑别再踩」的长期项目。</p>
+
+<hr>
+
+<!-- 4 -->
+<h2 id="s4"><span class="num">4</span>CodeGraph（L2：符号图谱 + 按需精确查询）</h2>
+
+<h3 id="s41">4.1 先解决重名问题（这一点很坑）</h3>
+<p>「CodeGraph」不是一个项目，是一类项目的通用名，至少有三个不同实现：</p>
+<div class="tw">
+<table>
+  <thead><tr><th>名称</th><th>形态</th><th>特点</th></tr></thead>
+  <tbody>
+    <tr><td><code>codegraph-ai</code><br><span style="color:var(--ink-3);font-size:12.5px">npm · MIT</span></td><td>Node CLI + MCP</td><td>Tree-sitter 解析 → 依赖图 → MCP 供结构化上下文。官方 benchmark（Next.js 项目 82 文件 / 384 符号）：「理解 getAllServers 及其关系」19,220 tk → 637 tk（<strong>-97%</strong>）；「理解有 40 个依赖者的 MCPServer」40,742 tk → 1,736 tk（-96%）；平均宣称省 96%</td></tr>
+    <tr><td>CodeGraph<br><span style="color:var(--ink-3);font-size:12.5px">Rust 内核版</span></td><td>原生二进制 + SQLite</td><td>Tree-sitter 抽节点(函数/类)与边(调用/import)，解析引用（调用→定义、import→源、继承链）；落 SQLite + FTS5 全文检索；文件监听实时同步；额外识别 <strong>17 种 Web 框架的路由写法</strong>、跨语言桥接（Swift↔Objective-C、React 等）；全本地无外部服务</td></tr>
+    <tr><td><code>@sdsrs/code-graph</code><br><span style="color:var(--ink-3);font-size:12.5px">npm</span></td><td>MCP server</td><td>AST 知识图谱 + 语义检索 + 调用图遍历 + <strong>HTTP 路由抽取</strong>（Express / Go net/http / Flask / FastAPI / Rust axum；Java Spring 暂不支持）</td></tr>
+  </tbody>
+</table>
+</div>
+<p>同类还有 <code>cgraph</code>（主打 token-efficient retrieval）、<code>code-graph-llm</code>（v6 起用真语法树，并额外维护一份「项目经验记忆」避免重复犯错）。</p>
+
+<h3>4.2 它和 RepoMap 的本质差别</h3>
+<ul>
+  <li>RepoMap 是<strong>推给 Agent 看</strong>（预生成的概览）。</li>
+  <li>CodeGraph 是<strong>等 Agent 来问</strong>（工具调用式查询：谁调用我、我调用谁、改我影响谁、完整调用图 depth=N）。</li>
+</ul>
+<p>一个是地图，一个是导航仪。所以 CodeGraph <strong>不提供全局架构摘要</strong>——Agent 不会「一眼看到系统长什么样」，只会拿到局部精确答案。</p>
+
+<h3>4.3 特征判定</h3>
+<div class="tw">
+<table>
+  <thead><tr><th>维度</th><th>表现</th></tr></thead>
+  <tbody>
+    <tr><th>生命周期</th><td>持久图谱（SQLite / JSON），但需增量重建索引</td></tr>
+    <tr><th>生成方式</th><td>全自动 AST 解析，零人工维护</td></tr>
+    <tr><th>任务相关性</th><td>图谱本身固定，<strong>查询</strong>是任务相关的</td></tr>
+    <tr><th>核心价值</th><td>精确、可溯源、影响面分析、跨文件重构</td></tr>
+    <tr><th>短板</th><td>无全局摘要；无业务语义（不知道「这张表不能进 AutoMigrate」）</td></tr>
+  </tbody>
+</table>
+</div>
+<p><strong>适合</strong>：重构、依赖审计、定位「改这一处会炸哪几处」、大型代码库导航。</p>
+
+<hr>
+
+<!-- 5 -->
+<h2 id="s5"><span class="num">5</span>AOCI-CODE（L3：持久、Git 版本化的系统认知）</h2>
+<div class="meta" style="margin-top:-4px">
+  <span class="chip"><a href="https://github.com/aoci-spec/aoci-code" target="_blank" rel="noopener" style="border:0;color:inherit">aoci-spec/aoci-code</a></span>
+  <span class="chip">Go · 单二进制 · 无 CGO</span>
+  <span class="chip">stdio MCP · 九工具</span>
+  <span class="chip">FSL-1.1-MIT</span>
+  <span class="chip hot">GitHub Trending #18 Repository of the Day</span>
+</div>
+<p><strong>名称分工</strong>：<strong>AOCI</strong> = 认知范式与协议；<strong>AOCI-CODE</strong> = 承载该方法的项目与索引本身。</p>
+
+<h3>5.1 它到底解决什么问题</h3>
+<p>一句话：<strong>让 Agent 在动手之前，先拥有一份「当前、结构化、可追溯、受治理」的系统认知，而不是每个任务重新搜索整个代码库。</strong></p>
+<p>官方给的三个目标场景：</p>
+<ol>
+  <li>在 Codex / Claude Code / Cursor / OpenCode 里，从零起步一路迭代到 50 万行 + 数据库的系统，Agent 始终带着整份索引工作。</li>
+  <li>一句话让 Agent 建立对 50 万行以内已有系统的整体认知，报告掌握程度后无缝接手开发。</li>
+  <li><strong>换人、换 Agent、换对话，认知不丢</strong>——索引随代码存在仓库里，由 Git 版本化，读一次就接上。</li>
+</ol>
+<div class="callout">
+  <div class="t">成本要看清</div>
+  <p>实测已支持 <strong>70 万行商业系统</strong>开发，对应索引约 <strong>300K token</strong>。它不是「无成本省上下文」，而是把「反复重读仓库」换成「一次性读一份有损但高密度的地图」。</p>
+</div>
+
+<h3 id="s52">5.2 核心：FRAS —— 每个对象一行</h3>
+<p>这是 AOCI 最值得抄的设计。模型为每个 <code>index</code> 角色的受管对象写<strong>一条</strong>记录，四个字段：</p>
+<div class="tw">
+<table>
+  <thead><tr><th>字段</th><th>全称</th><th>回答的问题</th></tr></thead>
+  <tbody>
+    <tr><td class="em">F</td><td>Function</td><td>这个对象<strong>核心职责</strong>是什么</td></tr>
+    <tr><td class="em">R</td><td>Relations</td><td>安全理解或修改它时，<strong>还必须一起看</strong>哪些对象</td></tr>
+    <tr><td class="em">A</td><td>API</td><td>它<strong>向外提供</strong>哪些接口、命令、格式或可观察契约</td></tr>
+    <tr><td class="em">S</td><td>Non-obvious constraints</td><td>F/R/A 之外的<strong>隐性约束</strong>：例外、边界、特殊语义（如「Redis 挂了必须回退数据库」「这张表不能进 AutoMigrate」「失败时必须保留原始文件」）</td></tr>
+  </tbody>
+</table>
+</div>
+<p><code>S</code> 的准入规则很硬（<code>#S-Admission: non-inferable-and-error-preventing</code>）——<strong>必须是从代码结构推不出来、且不写就会写错的</strong>信息，不许写成摘要、不许重复 F/R/A。</p>
+
+<p>真实条目示例（来自官方 README，<code>internal/fs/</code> 目录段）：</p>
+<div class="codebox">
+<pre><code>atomic.go[CG9L]: F:提供持久化替换 CAS、创建 CAS、原子写入和禁止覆盖的恢复移动 | R:code:internal/fs/atomic_exchange_linux.go,code:internal/fs/atomic_exchange_windows.go,code:internal/fs/lock.go | A:AtomicWrite,AtomicWriteCAS,AtomicCreateCAS,AtomicMoveCAS | S:原生发布绝不会降级为覆盖式重命名；遇到竞态、不安全类型或无法验证的字节时，必须保留第三方状态并失败关闭</code></pre>
+</div>
+
+<div class="fras">
+<pre>atomic.go [CG9L]
+└─对象──┘ └标签┘   C=共享基础层  G=重要度 9  L=规模档
+
+<span class="k">F:</span> 核心职责
+<span class="k">R:</span> 必须一起理解的强关系（这里是三个平台相关文件）
+<span class="k">A:</span> 对外契约（四个导出函数）
+<span class="k">S:</span> 失败关闭、绝不降级为覆盖重命名
+    ← 这条 AST 里永远看不到，但删掉它就会写出致命 bug</pre>
+</div>
+
+<p>紧凑标签 <code>[CG9L]</code> 编码了架构层、功能域、重要度、技术特征、规模；标签字典由项目自己的 Meta Volume 定义，程序只校验结构，不决定业务含义。</p>
+
+<h3>5.3 索引的物理组织（Volumes v1）</h3>
+<div class="codebox">
+<pre><code>aoci.txt              Root：声明当前认知集包含哪些 Volume、激活入口
+aoci.meta.txt         Meta：标签字典、FRAS 规则、预算、创作约束
+aoci.code.txt         Code：代码与仓库资产的模型创作认知
+aoci.database.txt     Database：可选的表级认知（默认不存在）
+.aoci/
+├── config.json       团队策略、Locale、Scope、预算
+├── baseline.json     源码 / 认知 / 数据库绑定的治理基线
+├── curation.json     文件级 include/exclude 决策
+└── ...               草稿、Ledger、事务与恢复证据（通常不进 Git）</code></pre>
+</div>
+<div class="callout warn">
+  <div class="t">关键理解</div>
+  <p><code>aoci.txt</code> 只是目录，<strong>不是完整认知</strong>。读取 Root + Meta + 各 Volume 才构成 Whole-Index。只读 <code>aoci.txt</code> 就宣称「已掌握系统」是错的。</p>
+  <p>老版本用单体 Header 布局（Legacy），自 0.2.0 起 Legacy 布局<strong>只读</strong>，写入会返回 <code>legacy_read_only_migrate_required</code>。</p>
+</div>
+
+<h3 id="s54">5.4 分工铁律：模型写语义，工具管治理</h3>
+<p>这一条是理解 AOCI 的关键，也最容易误读成「又一个自动 AST 工具」。</p>
+
+<div class="tw">
+<table>
+  <thead><tr><th style="width:46%">模型负责语义（读源码/测试/配置/文档后判断）</th><th>AOCI-CODE 负责治理</th></tr></thead>
+  <tbody>
+    <tr>
+      <td>
+        <ul style="margin:0;padding-left:18px">
+          <li>对象真正承担什么职责</li>
+          <li>哪些文件是改动时必须关注的强关系</li>
+          <li>暴露了哪些 API / 命令 / 格式 / 可观察契约</li>
+          <li>哪些事务、权限、并发、缓存、部署、兼容、历史约束推不出来</li>
+        </ul>
+      </td>
+      <td>
+        <ol style="margin:0;padding-left:18px">
+          <li>建立 Safe Inventory、Managed Scope、Baseline</li>
+          <li>交付并确认当前 Whole-Index 身份</li>
+          <li>生成确定性的 Plan、目标集合、源码 SHA-256</li>
+          <li>校验候选结构、标签字典、关系身份、Scope、Ownership、预算、影响范围</li>
+          <li>保存 Check / Diff / 审阅内容绑定</li>
+          <li>跨进程锁 + CAS + AtomicWrite 提交完整批次</li>
+          <li>推进 Baseline、追加 Ledger、写后故障保留恢复证据</li>
+          <li>从权威资产派生 Lineage / Relations / Impact / Snapshot / Evolution</li>
+        </ol>
+      </td>
+    </tr>
+  </tbody>
+</table>
+</div>
+
+<div class="callout warn">
+  <div class="t">它明确不做的事</div>
+  <p>不会按文件名、路径、扩展名、AST 或模板<strong>自动拼装</strong> FRAS，也不会静默改写模型语义。所以它天生带人工 / 模型维护成本。</p>
+</div>
+
+<h3>5.5 治理机制里几个值得注意的点</h3>
+<ul>
+  <li><strong>漂移检测</strong>：区分 Missing / Orphan / Stale / Unbaselined、换行变化、策展差异，以及被挡在授权外的源文件（空文件、二进制、超限）。</li>
+  <li><strong>状态收敛到 <code>aligned</code></strong>：<code>verify</code> + <code>check</code> 通过，才算正式认知与当前源码一致。</li>
+  <li><strong>Delivery Attestation</strong>：Overview 超预算时按 Chunk + <code>next_cursor</code> 分段交付，Agent 必须读到最后一个 chunk 并提交一次 Attestation——<strong>不允许</strong>用局部搜索、旧记忆、直接读文件冒充「已读完整索引」。默认 <code>chunk_tokens=7000</code>，范围 4000–24000（Claude Code 上可放心设 24000，480 个对象的索引从 5 块降到 3 块）。</li>
+  <li><strong>增量维护</strong>：MCP 自动发现代码变化并签发待更新条目，Agent 在完成开发任务收尾时顺手补齐，不需要用户每次都提醒「记得更新索引」。</li>
+  <li><strong>写坏不脏库</strong>：完整批次被拒 → 索引不变；写入中断 → 保留不可变 Intent、写入证据与 Recovery，可续写或按前像回滚；遇第三方字节冲突 → <strong>失败关闭</strong>，绝不「继续写完」覆盖外部修改。</li>
+</ul>
+
+<h3 id="s56">5.6 数据库认知（Database Cognition）</h3>
+<p>支持：<strong>MySQL 5.7.6+ / PostgreSQL / openGauss 6.0.5（受限）/ SQLite</strong>；<strong>不支持 MariaDB</strong>（会拒绝而不是当 MySQL 读）。</p>
+<div class="codebox">
+<pre><code>显式 database 命令
+  → 只读系统目录（PostgreSQL/MySQL/openGauss）或以只读方式打开 SQLite
+  → Canonical Schema Evidence
+  → 人工接受 Evidence Hash
+  → 宿主模型据完整证据创作表级 FRAS
+  → 与 Evidence 绑定后进入受治理 Apply</code></pre>
+</div>
+<ul>
+  <li>未配置数据库或未执行显式命令 → <strong>不发生任何数据库网络访问</strong></li>
+  <li>只读 base table 的 Schema 元数据，<strong>不读业务行</strong>；不执行 DDL / DML</li>
+  <li>主机 / 用户名 / DSN / 凭据值<strong>不写入认知资产</strong>；凭据只通过环境变量名引用（<code>primary</code> → <code>AOCI_DB_PRIMARY_DSN</code>）</li>
+  <li><code>access --json</code> 只检查该环境变量是否存在且非空，不校验格式、不连库——<code>status=ready</code> 不等于能连上</li>
+</ul>
+
+<h3 id="s57">5.7 成本与隐私（决定要不要上它的关键）</h3>
+<div class="tw">
+<table>
+  <tbody>
+    <tr><th>首建耗时</th><td><strong>20 万行 ≈ 1 小时</strong>，取决于模型与 Agent 速度；按批建立，可中断续做</td></tr>
+    <tr><th>索引体积</th><td>70 万行系统 ≈ 300K token 索引</td></tr>
+    <tr><th>消耗</th><td>首建走你自己的模型通道，<strong>烧模型配额</strong></td></tr>
+    <tr><th>网络</th><td>不联网、不上传；唯一连接是你声明的数据库（只取 Schema）与本机回环状态页</td></tr>
+    <tr><th>交付</th><td>单 CGO-free 二进制；发布包带签名 + SBOM + 来源证明</td></tr>
+    <tr><th>运行模式</th><td>Agent-native（宿主模型写语义）/ Deterministic-only（不把模型放进循环，只跑扫描、校验、查询、治理、CI、恢复）</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h3>5.8 常用命令骨架</h3>
+<div class="codebox">
+<pre><code># 初始化（写入 AGENTS.md 规则区块、Git 边界、最小认知骨架，并接入宿主 MCP）
+aoci --repo . init --locale zh-CN --agent codex
+
+# 建立受管基线（按 .gitignore 权威取文件；不要把 aoci.txt 等认知资产加进忽略！）
+aoci --repo . scan
+
+# —— 之后重启 Agent，让新写入的 MCP server 生效，再让 Agent 建索引 ——
+
+aoci --repo . verify      # 验证对齐
+aoci --repo . check
+aoci --repo . doctor      # 诊断
+aoci --repo . capabilities
+aoci --repo . index agent guide --agent codex --json   # 未对齐时看实时 Guide
+aoci ui --detach --json   # 后台起认知面板，返回链接</code></pre>
+<div class="cap">Windows PowerShell：</div>
+<pre style="margin-top:8px"><code>$Aoci = (Resolve-Path "C:\aoci\bin\aoci.exe").Path
+&amp; $Aoci --repo . init --locale zh-CN --agent codex
+&amp; $Aoci --repo . scan</code></pre>
+</div>
+
+<div class="callout warn">
+  <div class="t">坑点两条（官方明确警告）</div>
+  <ol style="margin:0;padding-left:20px">
+    <li><code>init</code> 写入的 <code>.mcp.json</code> / <code>.codex/config.toml</code> / <code>opencode.json</code> 里是<strong>本机绝对路径</strong>，必须加进 <code>.gitignore</code> 且不提交，否则换机器全失效。</li>
+    <li>索引建立必须放在<strong>重启 Agent 之后</strong>——<code>init</code> 刚写入的 MCP server 在那个会话里还没加载。支持动态加载 MCP 的宿主可能不必重启。</li>
+  </ol>
+</div>
+
+<h3 id="s59">5.9 如果你用 DSH（DeepSeek Harness）</h3>
+<p>有现成插件 <strong><code>dsh-aoci</code></strong>（npm，MIT，v0.3.6）：</p>
+<div class="codebox">
+<pre><code>dsh plugin --profile &lt;name&gt; add dsh-aoci
+# 重启 DSH Desktop，然后在输入框：
+# /aoci D:\path\to\repo      （绝对路径）
+# /aoci                       （自动定位当前会话工作区仓库）</code></pre>
+</div>
+<ul>
+  <li>前置二进制 <code>aoci</code> 放在稳定绝对路径（默认 <code>C:/aoci/bin/aoci.exe</code>），插件会做 <strong>SHA-256 + 最低版本校验</strong>，不匹配则拒绝绑定；插件<strong>不打包</strong>该二进制。</li>
+  <li>工具面 <strong>compact</strong>（默认，模型只看到 <code>aoci_overview</code> + 一个聚合入口 <code>aoci_call{tool,args}</code>，schema 面砍约一半）或 <strong>full</strong>（九个工具直出）：<code>aoci_rules / aoci_overview / aoci_get_entries / aoci_search / aoci_maintain / aoci_update_entry / aoci_remove_entry / aoci_header / aoci_report</code>。</li>
+  <li>确定性工具：<code>aoci_status / aoci_verify / aoci_check / aoci_refresh</code>（按 git 变更集生成增量维护指令，不重建）/ <code>aoci_audit / aoci_build_status / aoci_query{relations|impact|lineage|db}</code>。</li>
+  <li>已知限制：宿主完全退出后，后台定时（<code>autoRefresh: nightly</code>）不保证；20 万行 ≈ 1 小时且吃模型配额。</li>
+</ul>
+
+<hr>
+
+<!-- 6 -->
+<h2 id="s6"><span class="num">6</span>横向对比总表</h2>
+<div class="tw">
+<table>
+  <thead>
+    <tr><th>维度</th><th>Code2Prompt</th><th>RepoMap / repomap-mcp</th><th>CodeGraph</th><th>AOCI-CODE</th></tr>
+  </thead>
+  <tbody>
+    <tr><th>抽象层</th><td>文本打包</td><td>结构摘要</td><td>符号 / 调用图</td><td class="em">语义认知资产</td></tr>
+    <tr><th>索引形态</th><td>单个 md / prompt 文件</td><td>会话内文本地图</td><td>SQLite / JSON 图谱</td><td class="em">纯文本 Volumes + Git</td></tr>
+    <tr><th>生命周期</th><td>一次性</td><td><strong>会话级，用完即弃</strong></td><td>持久（需重建）</td><td class="em">持久、Git 版本化、跨会话跨 Agent</td></tr>
+    <tr><th>生成方式</th><td>规则拼接</td><td>Tree-sitter + PageRank，全自动</td><td>Tree-sitter AST，全自动</td><td class="em">模型写语义 + 工具管治理</td></tr>
+    <tr><th>任务相关性</th><td>否</td><td><strong>是（个性化加权）</strong></td><td>图谱固定，查询相关</td><td>否（全局固定），检索相关</td></tr>
+    <tr><th>省 token 机理</th><td>不省</td><td>只给签名，卡预算裁剪</td><td>一次查询替代 N 次 grep+读</td><td class="em">一次读完整份索引，替代反复重搜</td></tr>
+    <tr><th>业务隐性约束</th><td>❌</td><td>❌</td><td>❌</td><td class="em">✅ S 字段专为此设计</td></tr>
+    <tr><th>全局架构概览</th><td>❌</td><td>✅ 最佳</td><td>❌</td><td>✅ 更全（含职责 / 契约 / 约束）</td></tr>
+    <tr><th>精确调用链</th><td>❌</td><td>❌</td><td>✅ 最佳</td><td>⚠️ 派生投影，不替代调用图</td></tr>
+    <tr><th>首建成本</th><td>秒级</td><td>秒级</td><td>分钟级</td><td class="em">20 万行 ≈ 1 小时</td></tr>
+    <tr><th>持续维护</th><td>无</td><td>无</td><td>索引重建</td><td class="em">有，靠 MCP 引导增量维护</td></tr>
+    <tr><th>依赖</th><td>无</td><td>Node</td><td>Node / Rust</td><td>单二进制，无外部服务</td></tr>
+    <tr><th>隐私</th><td>本地</td><td>本地</td><td>本地</td><td>本地不联网（可做 DB Schema 只读）</td></tr>
+    <tr><th>许可</th><td>MIT</td><td>MIT</td><td>MIT</td><td class="em">FSL-1.1-MIT（source-available）</td></tr>
+    <tr><th>适合</th><td>一次性喂料、打补丁</td><td>陌生仓库速览</td><td>重构 / 影响面</td><td class="em">长期迭代、坑多的固定仓库</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h3>6.1 官方自己怎么划界（AOCI README 原文对照）</h3>
+<div class="tw">
+<table>
+  <thead><tr><th>方法</th><th>最擅长回答</th><th>AOCI 的不同职责</th></tr></thead>
+  <tbody>
+    <tr><td>RAG / 搜索</td><td>相关原文片段在哪</td><td>查询前就维护好覆盖受管范围的版本化认知，并保存负空间与治理状态</td></tr>
+    <tr><td>AST / LSP / ctags</td><td>符号、类型、定义、引用在哪</td><td>保存跨源码、测试、配置、数据库的<strong>职责、意图、维护约束</strong></td></tr>
+    <tr><td>CodeGraph / 调用图</td><td>什么与什么相连、路径怎么走</td><td>维护模型创作的业务语义、长期约束、Scope、Ownership、事务化更新</td></tr>
+    <tr><td>普通 Repo Map / 摘要</td><td>快速看项目形态</td><td>对受管对象做源码绑定、漂移检测、增量维护、Review、恢复、审计</td></tr>
+    <tr><td>AI Agent</td><td>调查、改代码、跑工具</td><td>在 Agent <strong>下方</strong>提供持久认知，并治理认知如何随软件演进</td></tr>
+  </tbody>
+</table>
+</div>
+<p>以及它对自己的一处诚实澄清：<strong>AOCI-CODE 不是知识图谱系统</strong>。它的 Relations / Impact 是「窄关系投影」（<code>derived=true</code>、<code>authoritative=false</code>），删掉可以从权威资产重算；程序<strong>绝不</strong>通过 import、SQL、文件名或相似度自动推断业务关系。</p>
+
+<hr>
+
+<!-- 7 -->
+<h2 id="s7"><span class="num">7</span>选型决策</h2>
+<div class="tree">你的仓库是长期主力项目吗？
+├─ 否（一次性 / 陌生仓库）────────────▶ <b>RepoMap</b>（repomap-mcp）
+└─ 是
+   ├─ 主要痛点是「重复搜索、每次重学」────▶ <b>AOCI-CODE</b>
+   ├─ 主要痛点是「重构怕炸、找影响面」────▶ <b>CodeGraph</b>
+   └─ 两个都痛 ──────────────────────▶ <b>AOCI</b>（全局先验）+ <b>CodeGraph</b>（精确证据）</div>
+
+<p style="margin-top:20px"><strong>推荐组合</strong>（官方也这么建议）：AOCI 提供全局语义先验 → CodeGraph / LSP / grep 提供精确证据 → 测试与运行结果做最终验收。</p>
+
+<div class="callout warn">
+  <div class="t">不建议上 AOCI 的情形</div>
+  <ul style="margin:0;padding-left:20px">
+    <li>仓库在几万行以内、结构简单——RepoMap 就够，1 小时索引成本不划算</li>
+    <li>团队无法接受 FSL 许可</li>
+    <li>没有稳定的模型配额（首建吃配额）</li>
+    <li>代码一天大改三次、且没人愿意在收尾时维护条目——索引会一直漂在 <code>stale</code></li>
+  </ul>
+</div>
+
+<hr>
+
+<!-- 8 -->
+<h2 id="s8"><span class="num">8</span>常见混淆与本次核实结果</h2>
+<p>咨询过程中出现过一些流传但<strong>本次未能检索到可靠出处</strong>的名称，为避免以后误用，逐条标注：</p>
+<div class="tw">
+<table>
+  <thead><tr><th>名称</th><th>核实结论</th></tr></thead>
+  <tbody>
+    <tr><td><strong>AOCI / AOCI-CODE</strong></td><td>✅ 真实。<code>aoci-spec/aoci-code</code>，Go，MCP 九工具，GitHub Trending 上榜</td></tr>
+    <tr><td><strong>RepoMap / repomap-mcp</strong></td><td>✅ 真实。Aider 首创，<code>repomap-mcp</code> 是独立 TypeScript 实现</td></tr>
+    <tr><td><strong>Code2Prompt</strong></td><td>✅ 真实。<code>mufeedvh/code2prompt</code>，Rust，MIT</td></tr>
+    <tr><td><strong>CodeGraph</strong></td><td>✅ 真实但<strong>重名</strong>：<code>codegraph-ai</code>（npm）与一个 Rust 内核版是不同项目，装之前认准包名</td></tr>
+    <tr><td><strong>grepai</strong></td><td>✅ 真实。<code>yoanbernabeu/grepai</code>，Go，MIT，靠 Ollama + <code>nomic-embed-text</code> 做本地向量检索 + 调用图追踪；MCP 暴露 <code>grepai_search / trace_callers / trace_callees / trace_graph / index_status</code>。官方 benchmark：Claude Code 同题目<strong>少 97% 输入 token、账单降 27.5%</strong>。缺点：精确匹配比 ripgrep 慢约 25 倍（~500ms vs ~20ms），所以「知道确切名字用 rg，不知道用 grepai」</td></tr>
+    <tr><td>LineKeeper<br><span style="color:var(--ink-3);font-size:12.5px">「给每行打 [L001] 标记」</span></td><td>❌ <strong>未找到可靠出处</strong>，疑为不实名称，勿引用</td></tr>
+    <tr><td>Cortex Codeflow、JCodeMunch、agent-file-tools（AFT）、tree-sitter-analyzer</td><td>❌ <strong>本次未核实到官方仓库 / 文档</strong>，暂不采信</td></tr>
+    <tr><td><code>@colbymchenry/codegraph</code> 这个包名</td><td>❌ 未核实到；请用 <code>codegraph-ai</code></td></tr>
+  </tbody>
+</table>
+</div>
+<p>补充两个真实但小众的：</p>
+<ul>
+  <li><strong><code>cgraph</code></strong>：主打 token-efficient retrieval，持久可查询代码图谱走 MCP，专门解决「300 token 的信息花 12k 拿到」。</li>
+  <li><strong><code>code-graph-llm</code> v6</strong>：紧凑 codebase mapper + <strong>项目经验记忆</strong>（跨会话记住踩过的坑），Tree-sitter 解析 JS/TS/TSX/Py/Go/Rust/Java/C#/C/C++/PHP/Ruby/Bash，其余语言走正则。定位上最接近「AOCI 的轻量自动版」。</li>
+</ul>
+
+<hr>
+
+<!-- 9 -->
+<h2 id="s9"><span class="num">9</span>一句话记忆法</h2>
+<div class="tw">
+<table>
+  <tbody>
+    <tr><th>Code2Prompt</th><td>把代码<strong>装起来</strong>（不懂结构，只加行号）</td></tr>
+    <tr><th>RepoMap</th><td>给仓库<strong>拍张相</strong>（每次新拍，动态裁剪，只看外形）</td></tr>
+    <tr><th>CodeGraph</th><td>给代码<strong>建户籍</strong>（按需查谁跟谁有关系）</td></tr>
+    <tr><th>AOCI-CODE</th><td>给项目<strong>写地方志</strong>（一次写好，随 Git 传承，换谁都接得上；但要花 1 小时写、还得持续修订）</td></tr>
+  </tbody>
+</table>
+</div>
+<div class="callout ok">
+  <div class="t">回到最初的问题</div>
+  <p>你要的那个「能让 AI 更理解代码结构、任务完成率更高、还能缩减上下文」的——<strong>短期答案是 RepoMap，长期答案是 AOCI-CODE。</strong></p>
+</div>
+
+<hr>
+
+<!-- 10 -->
+<h2 id="s10"><span class="num">10</span>参考资料（核实于 2026-12-01）</h2>
+<ul class="refs">
+  <li>AOCI-CODE 中文 README：<a href="https://github.com/aoci-spec/aoci-code/blob/main/README.zh-CN.md" target="_blank" rel="noopener">github.com/aoci-spec/aoci-code</a></li>
+  <li>AOCI-CODE 项目页：<a href="https://www.oschina.net/p/aoci-code" target="_blank" rel="noopener">oschina.net/p/aoci-code</a></li>
+  <li>dsh-aoci 插件：<a href="https://www.npmjs.com/package/dsh-aoci" target="_blank" rel="noopener">npmjs.com/package/dsh-aoci</a></li>
+  <li>Aider Repo Map 官方说明：<a href="https://aider.chat/docs/repomap.html" target="_blank" rel="noopener">aider.chat/docs/repomap.html</a></li>
+  <li>Aider 设计博文：<a href="https://aider.chat/2023/10/22/repomap.html" target="_blank" rel="noopener">aider.chat/2023/10/22/repomap.html</a></li>
+  <li>repomap-mcp：<a href="https://www.npmjs.com/package/repomap-mcp" target="_blank" rel="noopener">npmjs.com/package/repomap-mcp</a></li>
+  <li>Repository Map Pattern 解析：<a href="https://www.agentpatterns.ai/context-engineering/repository-map-pattern/" target="_blank" rel="noopener">agentpatterns.ai</a></li>
+  <li>codegraph-ai：<a href="https://www.npmjs.com/package/codegraph-ai" target="_blank" rel="noopener">npmjs.com/package/codegraph-ai</a></li>
+  <li>CodeGraph（Rust/SQLite 版）评测：<a href="https://ai-tldr.dev/tools/codegraph/" target="_blank" rel="noopener">ai-tldr.dev/tools/codegraph</a></li>
+  <li>@sdsrs/code-graph：<a href="https://www.npmjs.com/package/@sdsrs/code-graph" target="_blank" rel="noopener">npmjs.com/package/@sdsrs/code-graph</a></li>
+  <li>cgraph：<a href="https://www.npmjs.com/package/cgraph" target="_blank" rel="noopener">npmjs.com/package/cgraph</a>　·　code-graph-llm：<a href="https://www.npmjs.com/package/code-graph-llm" target="_blank" rel="noopener">npmjs.com/package/code-graph-llm</a></li>
+  <li>code2prompt：<a href="https://pypi.org/project/code2prompt/" target="_blank" rel="noopener">pypi.org/project/code2prompt</a>　·　<a href="https://github.com/mufeedvh/code2prompt" target="_blank" rel="noopener">github.com/mufeedvh/code2prompt</a></li>
+  <li>grepai：<a href="https://yoanbernabeu.github.io/grepai/" target="_blank" rel="noopener">yoanbernabeu.github.io/grepai</a></li>
+</ul>
+
+</main>
+</div>
+
+<script>
+(function(){
+  // 阅读进度
+  var bar = document.getElementById('progress');
+  function onScroll(){
+    var h = document.documentElement;
+    var max = h.scrollHeight - h.clientHeight;
+    bar.style.width = (max > 0 ? (h.scrollTop / max) * 100 : 0) + '%';
+  }
+  window.addEventListener('scroll', onScroll, {passive:true});
+  onScroll();
+
+  // 侧栏高亮
+  var links = Array.prototype.slice.call(document.querySelectorAll('#toc a'));
+  var targets = links.map(function(a){ return document.querySelector(a.getAttribute('href')); });
+  function spy(){
+    var pos = window.scrollY + 120;
+    var idx = 0;
+    for (var i = 0; i < targets.length; i++){
+      if (targets[i] && targets[i].offsetTop <= pos) idx = i;
+    }
+    links.forEach(function(a, i){ a.classList.toggle('active', i === idx); });
+  }
+  window.addEventListener('scroll', spy, {passive:true});
+  spy();
+
+  // 代码块复制
+  document.querySelectorAll('.codebox').forEach(function(box){
+    var pre = box.querySelector('pre');
+    if(!pre) return;
+    var btn = document.createElement('button');
+    btn.className = 'copy';
+    btn.textContent = '复制';
+    btn.addEventListener('click', function(){
+      var text = pre.innerText;
+      navigator.clipboard.writeText(text).then(function(){
+        btn.textContent = '已复制';
+        setTimeout(function(){ btn.textContent = '复制'; }, 1400);
+      }).catch(function(){
+        var ta = document.createElement('textarea');
+        ta.value = text; document.body.appendChild(ta); ta.select();
+        try{ document.execCommand('copy'); btn.textContent = '已复制'; }catch(e){ btn.textContent = '复制失败'; }
+        document.body.removeChild(ta);
+        setTimeout(function(){ btn.textContent = '复制'; }, 1400);
+      });
+    });
+    box.appendChild(btn);
+  });
+})();
+</script>
+</body>
+</html>

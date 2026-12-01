@@ -1,0 +1,18 @@
+# 编译输出
+bin/
+obj/
+
+# 打包/安装临时文件
+*.dll
+*.pdb
+*.cache
+*.FileListAbsolute.txt
+
+# Visual Studio
+.vs/
+*.user
+*.suo
+*.sln.docstates
+
+# 日志
+*.log
