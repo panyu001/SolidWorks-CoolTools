@@ -16,3 +16,8 @@ obj/
 
 # 日志
 *.log
+
+# 本地临时探测脚本 / 试验目录（不进仓库）
+_probe*.ps1
+CoolTools/test*/
+CoolTools/test0*/
