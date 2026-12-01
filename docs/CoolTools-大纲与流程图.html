@@ -147,6 +147,7 @@
   <a class="big" href="#api">4. 关键 API</a>
   <a class="big" href="#issues">5. 混乱点与整理建议</a>
   <a class="big" href="#extend">6. 扩展指南：加一个功能</a>
+  <a class="big" href="#design">7. 设计文档与指纹</a>
 </nav>
 
 <main>
@@ -628,6 +629,80 @@ public void OnMyFeature()       { Dispatch("MyFeature"); }</code></pre>
   <tr><td>编译清单</td><td><code>build.bat</code> 会自动收集所有 .cs；用 Visual Studio 编译时，新文件要出现在 csproj 的 <code>&lt;Compile Include&gt;</code> 里。</td></tr>
   <tr><td>线程</td><td>回调在 SOLIDWORKS 主线程上执行，耗时操作不要阻塞太久；重活可放后台，但 SOLIDWORKS API 调用必须回主线程。</td></tr>
 </table>
+
+<h2 id="design">7. 设计文档与几何指纹（生成铜管件）</h2>
+
+<p>每个由插件生成的铜管件都带一份设计文档：<b>尺寸链 + 绝对坐标 + 参数 + 几何指纹 + 特征名</b>。
+它既是“下次打开能原样恢复”的数据源，也是“判断有没有被人动过”的依据。</p>
+
+<table>
+  <tr><th style="width:250px">存放位置</th><th>说明</th></tr>
+  <tr><td>零件属性 <code>CT_Design</code></td><td>权威副本，JSON。跟着 <code>.SLDPRT</code> 走，零件没保存也能用。</td></tr>
+  <tr><td><code>&lt;零件名&gt;.cooltools.json</code></td><td>人读副本，零件保存后写在同目录；零件未保存时跳过。</td></tr>
+  <tr><td><code>CT_Hash</code> / <code>CT_HashAlgo</code></td><td>指纹与算法版本（<code>sha256-v1</code>）。</td></tr>
+  <tr><td><code>CT_Points</code> / <code>CT_Radius</code> / <code>CT_OuterDia</code> / <code>CT_Wall</code></td><td>旧字段，继续写，保证老版本插件与老零件仍能读。</td></tr>
+</table>
+
+<h3>生成顺序</h3>
+
+<div class="chart">
+  <div class="flow">
+    <div class="node start">点位表（相对偏移 mm）</div>
+    <div class="arrow"></div>
+    <div class="node">① 累加成绝对坐标<small>P0 固定为原点；Pi = P(i-1) + 偏移</small></div>
+    <div class="arrow"></div>
+    <div class="node">② 依次连线 P0→P1→…→Pn</div>
+    <div class="arrow"></div>
+    <div class="node key">③ 中间拐点做相切圆弧<small>T = R / tan(φ/2)；圆弧起终点逐段校验，防止断线或用成大圆弧</small></div>
+    <div class="arrow"></div>
+    <div class="node key">④ 绝对坐标标注<small>每个拐点位置放构造点，沿 X/Y/Z 调 AddAlongXDimension / Y / Z 标注绝对值<br>圆弧吃掉了原始拐点，构造点即“两条直线交点”的位置</small></div>
+    <div class="arrow"></div>
+    <div class="node">⑤ 扫描（圆形轮廓 + 薄壁 → 失败回退双圆轮廓）</div>
+    <div class="arrow"></div>
+    <div class="node">⑥ 特征命名 <code>CoolTools_Path</code> / <code>CoolTools_Sweep</code></div>
+    <div class="arrow"></div>
+    <div class="node key">⑦ 计算指纹 → 写设计文档<small>指纹 = SHA256(设计意图 + 实际几何)</small></div>
+    <div class="arrow"></div>
+    <div class="node end">生成完成，日志给出校验结论</div>
+  </div>
+  <div class="cap">④ 的标注是尽力而为：3D 草图的标注选择较敏感，失败只记日志，不影响建模——坐标始终完整写进设计文档。</div>
+</div>
+
+<h3>指纹怎么算</h3>
+
+<pre><code>指纹 = SHA256(
+          设计意图 + "\nGEO|" + 实际几何
+       )
+
+设计意图：版本 | R | 外径 | 壁厚 | 点数 | 每点(相对偏移 @ 绝对坐标)
+实际几何：3D 草图里真实存在的线段/圆弧（端点、圆心、半径，0.0001 mm 精度，排序后拼接）
+          + 扫描的圆形轮廓直径与壁厚</code></pre>
+
+<p>之所以两边都要：只看设计意图，手工拖动端点发现不了；只看几何，改了点位表但没重新生成也发现不了。</p>
+
+<h3>打开零件时看到的四种结论</h3>
+
+<table>
+  <tr><th style="width:150px">状态</th><th>含义</th><th>来源</th></tr>
+  <tr><td><span class="chip ok">✔ Verified</span></td><td>指纹一致：插件生成，未检测到人为改动。</td><td><code>CT_Design</code> + 指纹匹配</td></tr>
+  <tr><td><span class="chip warn">⚠ Modified</span></td><td>指纹不一致：几何或参数被改过，日志会列出差异（线段数、圆弧半径等）。</td><td>指纹不匹配</td></tr>
+  <tr><td><span class="chip">ℹ Legacy</span></td><td>旧版本生成：只有 <code>CT_Points</code>，没有指纹，重新生成一次即可补上。</td><td>记录存在但 <code>CT_Hash</code> 为空</td></tr>
+  <tr><td><span class="chip">ℹ None</span></td><td>不是本插件生成：没有设计文档，点位只能由几何反推（相邻直线交点 = 拐点）。</td><td>找不到记录</td></tr>
+</table>
+
+<h3>重新生成 / 加点位</h3>
+
+<p>设计文档记着特征名，所以再次生成时是<b>替换</b>而不是叠加：</p>
+
+<ol>
+  <li>按 <code>SweepFeature</code> → <code>PathFeature</code> 的顺序选中并 <code>EditDelete</code>（扫描依赖草图，必须先删扫描）；</li>
+  <li>按当前表格重画、重新扫描；</li>
+  <li><code>CreatedAt</code> 保留、<code>UpdatedAt</code> 刷新，写入新指纹。</li>
+</ol>
+
+<div class="callout">
+<b>边界：</b>指纹只能证明“几何和记录一致”。如果先手工改了模型、再删掉设计文档，插件会退化为“无记录”，此时只能从几何反推点位，无法证明来源。
+另外圆弧半径是全局单值，指纹里也只有这一个 R。</div>
 
 <footer>
 本文档由源码通读生成，覆盖 <code>SwAddin.cs</code> / <code>AddinFeature.cs</code> / <code>Features/CopperTube/*.cs</code> /

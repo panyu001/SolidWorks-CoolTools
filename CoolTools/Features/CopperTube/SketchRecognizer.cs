@@ -16,6 +16,12 @@ namespace CoolTools.Features.CopperTube
         public double BendRadiusMm = 15.0;
         public double OuterDiameterMm = 12.0;
         public double WallThicknessMm = 1.0;
+
+        /// <summary>设计文档校验状态：Verified = 插件生成且未改动。</summary>
+        public DesignStatus DesignStatus = DesignStatus.None;
+        public string DesignMessage = "";
+        public DesignCheck DesignCheck;
+        public DesignRecord Record;
     }
 
     /// <summary>
@@ -82,12 +88,33 @@ namespace CoolTools.Features.CopperTube
                     return result;
                 }
 
-                // 优先读取生成时写入的自定义属性，可原样恢复点位与参数
-                if (TryReadCustomProperties(model, result))
+                // 1) 设计文档优先：尺寸链与绝对坐标都在里面，可以原样恢复（并校验指纹）
+                DesignRecord record = DesignStore.Load(model, result.Log);
+                if (record != null && record.Points != null && record.Points.Count >= 2)
                 {
+                    result.Record = record;
+                    result.Points.AddRange(record.ToTubePoints());
+                    result.BendRadiusMm = record.BendRadiusMm;
+                    result.OuterDiameterMm = record.OuterDiameterMm;
+                    result.WallThicknessMm = record.WallThicknessMm;
+
+                    DesignCheck check = DesignStore.Verify(model, record);
+                    result.DesignCheck = check;
+                    result.DesignStatus = check.Status;
+                    result.DesignMessage = check.Message;
+                    result.Log.AppendLine(check.Message);
+                    foreach (string line in check.Details)
+                    {
+                        result.Log.AppendLine("  " + line);
+                    }
+
+                    result.Ok = true;
+                    result.Message = "已从设计文档恢复 " + result.Points.Count + " 个点位（指纹 " +
+                        DesignRecord.ShortHash(check.StoredHash) + "）。";
                     return result;
                 }
-                result.Log.AppendLine("未找到零件参数属性，尝试从草图几何识别。");
+
+                result.Log.AppendLine("没有设计文档，按 3D 草图几何反推点位。");
 
                 ISketch sketch = Find3DSketch(model, result.Log);
                 if (sketch == null)
@@ -130,8 +157,11 @@ namespace CoolTools.Features.CopperTube
                 }
 
                 ReadSweepParameters(model, result);
+                result.DesignStatus = DesignStatus.None;
+                result.DesignMessage = "没有设计文档：该零件不是 Cool Tools 生成的。" +
+                    "点位由几何反推（相邻直线交点 = 原始拐点），坐标可信但没有可校验的指纹。";
                 result.Ok = true;
-                result.Message = "识别完成：" + result.Points.Count + " 个点位。";
+                result.Message = "识别完成：" + result.Points.Count + " 个点位（几何反推，无设计文档）。";
                 result.Log.AppendLine("从 3D 草图识别到 " + segments.Count + " 个实体，还原 " +
                     result.Points.Count + " 个点位。");
                 return result;
@@ -144,58 +174,7 @@ namespace CoolTools.Features.CopperTube
             }
         }
 
-        private static bool TryReadCustomProperties(IModelDoc2 model, RecognizedTube result)
-        {
-            try
-            {
-                CustomPropertyManager cpm = model.Extension.CustomPropertyManager[""];
-                if (cpm == null) return false;
-
-                string val = "";
-                string resolved = "";
-                if (!cpm.Get4("CT_Points", false, out val, out resolved) || string.IsNullOrEmpty(resolved))
-                    return false;
-
-                string[] groups = resolved.Split(';');
-                foreach (string group in groups)
-                {
-                    string[] xyz = group.Split(',');
-                    if (xyz.Length != 3) continue;
-                    double x, y, z;
-                    if (!double.TryParse(xyz[0], NumberStyles.Float, CultureInfo.InvariantCulture, out x)) continue;
-                    if (!double.TryParse(xyz[1], NumberStyles.Float, CultureInfo.InvariantCulture, out y)) continue;
-                    if (!double.TryParse(xyz[2], NumberStyles.Float, CultureInfo.InvariantCulture, out z)) continue;
-                    result.Points.Add(new TubePoint(x, y, z));
-                }
-
-                if (result.Points.Count < 2) return false;
-
-                result.BendRadiusMm = ReadDouble(cpm, "CT_Radius", result.BendRadiusMm);
-                result.OuterDiameterMm = ReadDouble(cpm, "CT_OuterDia", result.OuterDiameterMm);
-                result.WallThicknessMm = ReadDouble(cpm, "CT_Wall", result.WallThicknessMm);
-
-                result.Ok = true;
-                result.Message = "识别完成：" + result.Points.Count + " 个点位（来自零件参数）。";
-                result.Log.AppendLine("已从零件自定义属性恢复 " + result.Points.Count + " 个点位与参数。");
-                return true;
-            }
-            catch
-            {
-                return false;
-            }
-        }
-
-        private static double ReadDouble(CustomPropertyManager cpm, string name, double fallback)
-        {
-            string val = "", resolved = "";
-            double result;
-            if (cpm.Get4(name, false, out val, out resolved) &&
-                double.TryParse(resolved, NumberStyles.Float, CultureInfo.InvariantCulture, out result))
-            {
-                return result;
-            }
-            return fallback;
-        }
+        // 旧版本只用 CT_Points 保存点位，现在统一由 DesignStore 读取（含 legacy 兼容），这里不再重复实现。
 
         private static ISketch Find3DSketch(IModelDoc2 model, StringBuilder log)
         {

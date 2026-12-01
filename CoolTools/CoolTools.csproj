@@ -42,6 +42,7 @@
     <Reference Include="System.Drawing" />
     <Reference Include="System.Windows.Forms" />
     <Reference Include="Microsoft.CSharp" />
+    <Reference Include="System.Web.Extensions" />
     <Reference Include="SolidWorks.Interop.sldworks">
       <HintPath>$(SWInteropPath)\SolidWorks.Interop.sldworks.dll</HintPath>
       <EmbedInteropTypes>False</EmbedInteropTypes>
@@ -69,6 +70,24 @@
     <Compile Include="Features\CopperTube\SketchRecognizer.cs" />
     <Compile Include="Features\CopperTube\TubeBuilder.cs" />
     <Compile Include="Features\CopperTube\TubePoint.cs" />
+    <Compile Include="Features\CopperTube\DesignRecord.cs" />
+    <Compile Include="Features\CopperTube\DesignStore.cs" />
+    <Compile Include="Features\CopperTube\SketchGeometry.cs" />
+    <!-- 功能：线路标记（右键把圆边线/圆面标为管路起点终点） -->
+    <Compile Include="Features\RouteMark\RouteMark.cs" />
+    <Compile Include="Features\RouteMark\RouteMarkFeature.cs" />
+    <Compile Include="Features\RouteMark\RouteMarkStore.cs" />
+    <!-- 功能：孔位尺寸链（识别草图圆孔/圆环，以最左下孔为基准生成链式尺寸） -->
+    <Compile Include="Features\HoleDim\HoleDimPoint.cs" />
+    <Compile Include="Features\HoleDim\HoleDimRecognizer.cs" />
+    <Compile Include="Features\HoleDim\HoleDimBuilder.cs" />
+    <Compile Include="Features\HoleDim\HoleDimFeature.cs" />
+    <Compile Include="Features\HoleDim\HoleDimForm.cs" />
+    <!-- 功能：参数化换热器（翅片 + 直管 + 端板） -->
+    <Compile Include="Features\HeatExchanger\HxParams.cs" />
+    <Compile Include="Features\HeatExchanger\HeatExchangerBuilder.cs" />
+    <Compile Include="Features\HeatExchanger\HeatExchangerFeature.cs" />
+    <Compile Include="Features\HeatExchanger\HeatExchangerForm.cs" />
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
 </Project>

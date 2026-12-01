@@ -12,6 +12,12 @@ namespace CoolTools.Features.CopperTube
         public bool Ok;
         public string Message = "";
         public readonly StringBuilder Log = new StringBuilder();
+
+        /// <summary>生成后立刻做一次指纹校验的结果。</summary>
+        public DesignStatus DesignStatus = DesignStatus.None;
+        public string DesignMessage = "";
+        public string DesignHash = "";
+        public DesignCheck Check;
     }
 
     /// <summary>
@@ -266,6 +272,14 @@ namespace CoolTools.Features.CopperTube
                     log.AppendLine("已新建零件：" + model.GetTitle());
                 }
 
+                // ---------- 4.5 已有设计文档：先删掉上次生成的特征，避免重复叠几何 ----------
+                DesignRecord previous = DesignStore.Load(model, log);
+                if (previous != null)
+                {
+                    log.AppendLine("检测到设计文档（" + previous.Points.Count + " 个点位），按“重新生成”处理。");
+                    DeletePreviousFeatures(model, previous, log);
+                }
+
                 // ---------- 5. 画 3D 草图 ----------
                 ISketchManager sm = model.SketchManager;
                 model.ClearSelection2(true);
@@ -334,6 +348,10 @@ namespace CoolTools.Features.CopperTube
                     arcCount++;
                 }
 
+                // ---------- 5.5 把每个点位的绝对坐标标注到 3D 草图 ----------
+                // 圆弧让原始拐点在草图上消失了，所以这里按拐点坐标补构造点并标注绝对值。
+                int dimCount = AnnotateAbsoluteCoordinates(model, pts, log);
+
                 // 3D 草图仍然保留为 3D 草图；给全部实体加固定约束，使坐标完全定义
                 model.ClearSelection2(true);
                 foreach (SketchSegment entity in created)
@@ -356,40 +374,11 @@ namespace CoolTools.Features.CopperTube
                 model.ClearSelection2(true);
                 model.EditRebuild3();
 
-                log.AppendLine(string.Format("已生成 3D 草图：{0} 段直线，{1} 段圆角圆弧（R = {2} mm）。",
-                    n - 1, arcCount, bendRadiusMm));
+                log.AppendLine(string.Format("已生成 3D 草图：{0} 段直线，{1} 段圆角圆弧（R = {2} mm），{3} 个绝对坐标尺寸。",
+                    n - 1, arcCount, bendRadiusMm, dimCount));
 
-                // 把原始点位和参数保存到零件自定义属性，供下次“识别当前零件”原样恢复
-                try
-                {
-                    CustomPropertyManager cpm = model.Extension.CustomPropertyManager[""];
-                    if (cpm != null)
-                    {
-                        var ptsText = new StringBuilder();
-                        for (int i = 0; i < points.Count; i++)
-                        {
-                            if (i > 0) ptsText.Append(";");
-                            TubePoint p = points[i];
-                            ptsText.Append(p.X.ToString("F4", System.Globalization.CultureInfo.InvariantCulture));
-                            ptsText.Append(",");
-                            ptsText.Append(p.Y.ToString("F4", System.Globalization.CultureInfo.InvariantCulture));
-                            ptsText.Append(",");
-                            ptsText.Append(p.Z.ToString("F4", System.Globalization.CultureInfo.InvariantCulture));
-                        }
-                        cpm.Add3("CT_Points", (int)swCustomInfoType_e.swCustomInfoText, ptsText.ToString(), 1);
-                        cpm.Add3("CT_Radius", (int)swCustomInfoType_e.swCustomInfoDouble,
-                            bendRadiusMm.ToString("F4", System.Globalization.CultureInfo.InvariantCulture), 1);
-                        cpm.Add3("CT_OuterDia", (int)swCustomInfoType_e.swCustomInfoDouble,
-                            outerDiameterMm.ToString("F4", System.Globalization.CultureInfo.InvariantCulture), 1);
-                        cpm.Add3("CT_Wall", (int)swCustomInfoType_e.swCustomInfoDouble,
-                            wallThicknessMm.ToString("F4", System.Globalization.CultureInfo.InvariantCulture), 1);
-                        log.AppendLine("点位与参数已写入零件自定义属性。");
-                    }
-                }
-                catch (Exception ex)
-                {
-                    log.AppendLine("写入自定义属性失败：" + ex.Message);
-                }
+                // 设计文档（尺寸链 + 绝对坐标 + 指纹）放到扫描成功之后统一写入：
+                // 指纹需要包含扫描参数，必须等扫描特征建立完才能算准。
 
                 double maxGap = 0.0;
                 for (int i = 0; i < created.Count - 1; i++)
@@ -403,6 +392,7 @@ namespace CoolTools.Features.CopperTube
 
                 IFeature path = model.FeatureByPositionReverse(0) as IFeature;
                 if (path == null) return Fail(result, "取不到 3D 草图特征。");
+                string pathName = RenameFeature(path, "CoolTools_Path", log);
 
                 // ---------- 6. 扫描 ----------
                 // 主方案：选中 3D 草图路径 + 内置圆形轮廓 + 薄壁，不需要基准面或轮廓草图
@@ -423,8 +413,32 @@ namespace CoolTools.Features.CopperTube
                 model.ClearSelection2(true);
                 model.EditRebuild3();
                 log.AppendLine("扫描成功：" + sweep.Name);
+
+                // ---------- 7. 设计文档 + 几何指纹 ----------
+                string sweepName = RenameFeature(sweep, "CoolTools_Sweep", log);
+
+                DesignRecord record = DesignRecord.Create(points, bendRadiusMm, outerDiameterMm, wallThicknessMm);
+                if (previous != null) record.CreatedAt = previous.CreatedAt;
+                if (string.IsNullOrEmpty(record.CreatedAt)) record.CreatedAt = Stamp();
+                record.UpdatedAt = Stamp();
+                record.PathFeature = pathName;
+                record.SweepFeature = sweepName;
+                record.HashAt = Stamp();
+
+                string geometry = SketchGeometry.Snapshot(model, log);
+                record.Hash = record.ComputeHash(geometry);
+                DesignStore.Save(model, record, log);
+                log.AppendLine("几何指纹：" + record.Hash);
+
+                DesignCheck check = DesignStore.Verify(model, record);
+                result.Check = check;
+                result.DesignStatus = check.Status;
+                result.DesignMessage = check.Message;
+                result.DesignHash = record.Hash;
+
                 result.Ok = true;
-                result.Message = "铜管件生成完成。";
+                result.Message = "铜管件生成完成（" + record.Points.Count + " 个点位，" +
+                    arcCount + " 段圆角，指纹 " + DesignRecord.ShortHash(record.Hash) + "）。";
                 return result;
             }
             catch (Exception ex)
@@ -432,6 +446,128 @@ namespace CoolTools.Features.CopperTube
                 return Fail(result, ex.Message);
             }
         }
+
+        #region 设计文档 / 标注 / 重建
+
+        /// <summary>重新生成前，把上一次插件生成的特征删掉（先扫描、后草图，避免父级缺失）。</summary>
+        private static void DeletePreviousFeatures(IModelDoc2 model, DesignRecord record, StringBuilder log)
+        {
+            TryDeleteFeature(model, record.SweepFeature, "BODYFEATURE", log);
+            TryDeleteFeature(model, record.PathFeature, "SKETCH", log);
+
+            // 记录里没有特征名（老版本/兜底）时按约定名再试一次
+            TryDeleteFeature(model, "CoolTools_Sweep", "BODYFEATURE", log);
+            TryDeleteFeature(model, "CoolTools_Path", "SKETCH", log);
+        }
+
+        private static bool TryDeleteFeature(IModelDoc2 model, string name, string type, StringBuilder log)
+        {
+            if (string.IsNullOrEmpty(name)) return false;
+            try
+            {
+                model.ClearSelection2(true);
+                bool selected = model.Extension.SelectByID2(name, type, 0, 0, 0, false, 0, null, 0);
+                if (!selected)
+                {
+                    selected = model.Extension.SelectByID2(name + "@" + model.GetTitle(), type, 0, 0, 0, false, 0, null, 0);
+                }
+                if (!selected) return false;
+
+                model.EditDelete();
+                model.ClearSelection2(true);
+                log.AppendLine("已删除上次生成的特征：" + name);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                log.AppendLine("删除旧特征失败（" + name + "）：" + ex.Message);
+                return false;
+            }
+        }
+
+        private static string RenameFeature(IFeature feature, string name, StringBuilder log)
+        {
+            if (feature == null) return null;
+            try
+            {
+                feature.Name = name;
+                log.AppendLine("特征命名：" + feature.Name);
+                return feature.Name;
+            }
+            catch (Exception ex)
+            {
+                log.AppendLine("特征命名失败：" + ex.Message);
+                return feature.Name;
+            }
+        }
+
+        /// <summary>
+        /// 在每个拐点的绝对坐标处放一个构造点，并沿 X/Y/Z 三个方向标注绝对值。
+        /// 圆角把原始拐点吃掉了，所以在草图上补点，方便人直接读到坐标。
+        /// 标注失败不影响建模（坐标始终完整记录在设计文档里）。
+        /// </summary>
+        private static int AnnotateAbsoluteCoordinates(IModelDoc2 model, V3[] absolutePoints, StringBuilder log)
+        {
+            if (absolutePoints == null || absolutePoints.Length == 0) return 0;
+
+            int pointCount = 0;
+            int dimCount = 0;
+            ISketchManager sm = model.SketchManager;
+
+            foreach (V3 p in absolutePoints)
+            {
+                SketchPoint point = null;
+                try { point = sm.CreatePoint(p.X, p.Y, p.Z); }
+                catch { }
+                if (point == null) continue;
+
+                pointCount++;
+                if (TryAddAxisDimension(model, point, 0)) dimCount++;
+                if (TryAddAxisDimension(model, point, 1)) dimCount++;
+                if (TryAddAxisDimension(model, point, 2)) dimCount++;
+            }
+
+            log.AppendLine("已放置 " + pointCount + " 个点位构造点，自动标注 " + dimCount + " 个绝对坐标尺寸。");
+            if (dimCount < pointCount * 3)
+            {
+                log.AppendLine("提示：部分 3D 草图坐标尺寸未能自动标注（SOLIDWORKS 对 3D 标注的选择比较敏感），" +
+                    "点位绝对坐标已完整记录在设计文档中。");
+            }
+            return dimCount;
+        }
+
+        /// <summary>axis: 0=X, 1=Y, 2=Z。</summary>
+        private static bool TryAddAxisDimension(IModelDoc2 model, SketchPoint point, int axis)
+        {
+            try
+            {
+                model.ClearSelection2(true);
+                if (!point.Select4(true, null)) return false;
+
+                double x = point.X, y = point.Y, z = point.Z;
+                object dim;
+                switch (axis)
+                {
+                    case 0: dim = model.SketchManager.AddAlongXDimension(x, y + 0.01, z); break;
+                    case 1: dim = model.SketchManager.AddAlongYDimension(x + 0.01, y, z); break;
+                    default: dim = model.SketchManager.AddAlongZDimension(x + 0.01, y, z + 0.01); break;
+                }
+
+                model.ClearSelection2(true);
+                return dim != null;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static string Stamp()
+        {
+            return DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        #endregion
 
         #region 扫描
 

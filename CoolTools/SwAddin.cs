@@ -36,6 +36,10 @@ namespace CoolTools
         private ICommandManager _cmdMgr;
         private ICommandGroup _cmdGroup;
 
+        /// <summary>右键菜单项：[0]=菜单项 id，[1]=选择类型（swSelectType_e），卸载时要按这个配对移除。</summary>
+        private readonly System.Collections.Generic.List<int[]> _popupItems =
+            new System.Collections.Generic.List<int[]>();
+
         #region ISwAddin
 
         public bool ConnectToSW(object ThisSW, int Cookie)
@@ -58,6 +62,11 @@ namespace CoolTools
 
                 CreateCommandGroup();
                 Log("步骤3: 命令组创建成功，功能数=" + FeatureCatalog.All.Length);
+
+                // 右键菜单失败不能拖垮整个插件加载
+                try { CreateRouteMarkContextMenu(); }
+                catch (Exception ex) { Log("创建线路标记右键菜单失败: " + ex.Message); }
+
                 return true;
             }
             catch (Exception ex)
@@ -95,6 +104,8 @@ namespace CoolTools
                     try { feature.Cleanup(); }
                     catch { }
                 }
+
+                RemoveRouteMarkContextMenu();
 
                 if (_cmdMgr != null)
                 {
@@ -200,6 +211,110 @@ namespace CoolTools
             Log("未找到功能: " + key);
         }
 
+        #endregion
+
+        #region 右键菜单（线路标记）
+
+        /// <summary>
+        /// 线路标记的右键入口：零件和装配体里，选中「边线」或「面」时才出现，
+        /// 选中的东西是不是圆/圆柱，由启用回调 <see cref="OnRouteMarkEnable"/> 决定（不是就灰掉）。
+        /// AddMenuPopupItem3 的第 3 个参数是 swSelectType_e，菜单项会直接挂到该选择类型的右键菜单上，
+        /// 所以不需要第三方 popup 组，也不用额外弹子菜单。
+        /// </summary>
+        private void CreateRouteMarkContextMenu()
+        {
+            int[] docTypes = new int[]
+            {
+                (int)swDocumentTypes_e.swDocPART,
+                (int)swDocumentTypes_e.swDocASSEMBLY
+            };
+
+            int[] selTypes = new int[]
+            {
+                (int)swSelectType_e.swSelEDGES,
+                (int)swSelectType_e.swSelFACES
+            };
+
+            foreach (int docType in docTypes)
+            {
+                foreach (int selType in selTypes)
+                {
+                    AddPopupItem(docType, selType, "标记为管路起点", "OnRouteMark(1)", "OnRouteMarkEnable",
+                        "把选中的圆形边线/圆形断面/圆柱面标记为 Routing 管路起点");
+                    AddPopupItem(docType, selType, "标记为管路终点", "OnRouteMark(2)", "OnRouteMarkEnable",
+                        "把选中的圆形边线/圆形断面/圆柱面标记为 Routing 管路终点");
+                    AddPopupItem(docType, selType, "清除线路标记", "OnRouteMark(3)", "OnRouteMarkAnyEnable",
+                        "清除当前文档所有线路标记");
+                    AddPopupItem(docType, selType, "查看线路标记", "OnRouteMark(4)", "OnRouteMarkAnyEnable",
+                        "列出当前文档已有的线路标记");
+                }
+            }
+
+            Log("线路标记右键菜单已注册，条目数=" + _popupItems.Count);
+        }
+
+        private void AddPopupItem(int docType, int selType, string text, string callback, string enable, string hint)
+        {
+            int id = _swApp.AddMenuPopupItem3(docType, _addinId, selType, text, callback, enable, hint, "");
+            if (id != 0) _popupItems.Add(new int[] { id, docType, selType });
+            Log("右键菜单项 " + text + " docType=" + docType + " selType=" + selType + " -> id=" + id);
+        }
+
+        /// <summary>卸载时按 id + 文档类型 + 选择类型成组移除，否则重新加载插件会出现重复项。</summary>
+        private void RemoveRouteMarkContextMenu()
+        {
+            foreach (int[] item in _popupItems)
+            {
+                try
+                {
+                    _swApp.RemoveFromPopupMenu(item[0], item[1], item[2], false);
+                }
+                catch
+                {
+                    // 退出阶段失败无所谓
+                }
+            }
+            _popupItems.Clear();
+        }
+
+        #endregion
+
+        #region 线路标记回调（方法名必须与 CreateRouteMarkContextMenu 里的字符串一致）
+
+        public bool OnRouteMarkEnable()
+        {
+            try { return Features.RouteMark.RouteMarkFeature.CanMark(_swApp); }
+            catch { return false; }
+        }
+
+        public bool OnRouteMarkAnyEnable()
+        {
+            try { return Features.RouteMark.RouteMarkFeature.CanUse(_swApp); }
+            catch { return false; }
+        }
+
+        public void OnRouteMark(int action)
+        {
+            try
+            {
+                switch (action)
+                {
+                    case 1: Features.RouteMark.RouteMarkFeature.MarkStart(_swApp); break;
+                    case 2: Features.RouteMark.RouteMarkFeature.MarkEnd(_swApp); break;
+                    case 3: Features.RouteMark.RouteMarkFeature.ClearAll(_swApp); break;
+                    case 4: Features.RouteMark.RouteMarkFeature.ShowMarks(_swApp); break;
+                }
+            }
+            catch (Exception ex)
+            {
+                Log("线路标记 action=" + action + " 执行失败: " + ex);
+                MessageBox.Show("线路标记操作失败：" + ex.Message, AddinTitle,
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        #endregion
+
         #region 功能回调（方法名必须与 FeatureCatalog 里的 Callback / EnableCallback 一致）
 
         public bool OnCopperTubeEnable()
@@ -212,7 +327,25 @@ namespace CoolTools
             Dispatch("CopperTube");
         }
 
-        #endregion
+        public bool OnHoleDimEnable()
+        {
+            return _swApp != null;
+        }
+
+        public void OnHoleDim()
+        {
+            Dispatch("HoleDim");
+        }
+
+        public bool OnHeatExchangerEnable()
+        {
+            return _swApp != null;
+        }
+
+        public void OnHeatExchanger()
+        {
+            Dispatch("HeatExchanger");
+        }
 
         #endregion
 

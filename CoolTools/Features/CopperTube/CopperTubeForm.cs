@@ -179,6 +179,7 @@ namespace CoolTools.Features.CopperTube
 
                     FillFrom(rec);
                     AppendLog(rec.Message);
+                    AppendStatus(rec.DesignStatus, rec.DesignMessage, rec.DesignCheck == null ? null : rec.DesignCheck.StoredHash);
                 }
                 catch (Exception ex)
                 {
@@ -299,6 +300,8 @@ namespace CoolTools.Features.CopperTube
                     {
                         FillFrom(rec);
                         AppendLog("已识别当前铜管件，可直接修改点位后生成。");
+                        AppendStatus(rec.DesignStatus, rec.DesignMessage,
+                            rec.DesignCheck == null ? null : rec.DesignCheck.StoredHash);
                     }
                     else
                     {
@@ -354,7 +357,13 @@ namespace CoolTools.Features.CopperTube
                 if (cpm != null)
                 {
                     string value = "", resolved = "";
-                    if (cpm.Get4("CT_Points", false, out value, out resolved) &&
+                    // 新版：有设计文档即为本插件生成；旧版：有 CT_Points
+                    if (cpm.Get4(DesignStore.PropDesign, false, out value, out resolved) &&
+                        !string.IsNullOrEmpty(resolved))
+                    {
+                        return "Tube";
+                    }
+                    if (cpm.Get4(DesignStore.PropPoints, false, out value, out resolved) &&
                         !string.IsNullOrEmpty(resolved))
                     {
                         return "Tube";
@@ -543,6 +552,7 @@ namespace CoolTools.Features.CopperTube
 
                 AppendLog(result.Log.ToString());
                 AppendLog(result.Message);
+                AppendStatus(result.DesignStatus, result.DesignMessage, result.DesignHash);
             }
             catch (Exception ex)
             {
@@ -552,6 +562,31 @@ namespace CoolTools.Features.CopperTube
             {
                 _btnGenerate.Enabled = true;
             }
+        }
+
+        /// <summary>把设计文档的校验结论醒目地打到日志里。</summary>
+        private void AppendStatus(DesignStatus status, string message, string hash)
+        {
+            string tag;
+            switch (status)
+            {
+                case DesignStatus.Verified:
+                    tag = "✔ 哈希校验通过：该零件由 Cool Tools 生成，未检测到人为改动";
+                    break;
+                case DesignStatus.Modified:
+                    tag = "⚠ 检测到人为改动：几何或参数已与设计文档不符";
+                    break;
+                case DesignStatus.Legacy:
+                    tag = "ℹ 旧版本生成：有设计记录，但没有指纹";
+                    break;
+                default:
+                    tag = "ℹ 没有设计文档";
+                    break;
+            }
+
+            AppendLog("──── " + tag + " ────");
+            if (!string.IsNullOrEmpty(message)) AppendLog(message);
+            if (!string.IsNullOrEmpty(hash)) AppendLog("指纹 " + hash + "（" + DesignRecord.ShortHash(hash) + "）");
         }
 
         private void AppendLog(string text)

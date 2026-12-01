@@ -53,6 +53,28 @@ namespace CoolTools
                 EnableCallback = "OnCopperTubeEnable",
                 Run = app => Features.CopperTube.CopperTubeFeature.Show(app),
                 Cleanup = Features.CopperTube.CopperTubeFeature.CloseForm
+            },
+            new AddinFeature
+            {
+                Key = "HoleDim",
+                Title = "孔位尺寸链",
+                Tooltip = "孔位尺寸链",
+                Description = "识别草图里的圆孔/圆环，以最左下孔为基准自动生成链式草图尺寸",
+                Callback = "OnHoleDim",
+                EnableCallback = "OnHoleDimEnable",
+                Run = app => Features.HoleDim.HoleDimFeature.Show(app),
+                Cleanup = Features.HoleDim.HoleDimFeature.CloseForm
+            },
+            new AddinFeature
+            {
+                Key = "HeatExchanger",
+                Title = "参数化换热器",
+                Tooltip = "参数化换热器",
+                Description = "设定排数 / 管间距 / 排间距 / 片距，生成简化的翅片管式换热器",
+                Callback = "OnHeatExchanger",
+                EnableCallback = "OnHeatExchangerEnable",
+                Run = app => Features.HeatExchanger.HeatExchangerFeature.Show(app),
+                Cleanup = Features.HeatExchanger.HeatExchangerFeature.CloseForm
             }
         };
     }

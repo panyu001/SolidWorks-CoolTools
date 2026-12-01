@@ -54,6 +54,7 @@ if not defined SRC (
  /r:"%FW%\System.Drawing.dll" ^
  /r:"%FW%\System.Windows.Forms.dll" ^
  /r:"%FW%\Microsoft.CSharp.dll" ^
+ /r:"%FW%\System.Web.Extensions.dll" ^
  /r:"%SWDIR%\SolidWorks.Interop.sldworks.dll" ^
  /r:"%SWDIR%\SolidWorks.Interop.swconst.dll" ^
  /r:"%SWDIR%\SolidWorks.Interop.swpublished.dll" ^
